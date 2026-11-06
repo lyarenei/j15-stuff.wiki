@@ -180,6 +180,9 @@ Log lines are glog format:
 `<I|W|E|F>MMDD HH:MM:SS.micro <tid>] [<TAG>] Class::Func - message` (no year).
 The planner also writes debug artefacts next to its logs (maps as
 `.ppm`/`.pgm`, zone division dumps, per-task `.gz` snapshots).
+While the robot moves, the planner logs its position about 2.7 times a
+second as `UpdatePose - BodyPose x, y, theta` (mm, degrees; see
+[wifi-heatmap-investigation](wifi-heatmap-investigation#position-source)).
 
 ## Motor controller states seen by the planner
 

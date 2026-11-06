@@ -13,6 +13,7 @@
 - [corner-cleaning](corner-cleaning-investigation) (open)
 - [water-tank](water-tank-investigation) (open)
 - [persistent-logs](persistent-logs) (solved)
+- [wifi-heatmap](wifi-heatmap-investigation) (open)
 
 **Valetudo**
 - [comparison](valetudo-comparison)
