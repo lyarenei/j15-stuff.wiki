@@ -296,7 +296,11 @@ position on the map. The fit is in
 [obstacle-avoidance-investigation](obstacle-avoidance-investigation#planner-coordinates-on-the-valetudo-map)
 (`BodyPose` mm / 1000 = planner metres).
 
-**Possible change (untested):** lowering the 60° bound (for example to 45°,
+**Decision:** the threshold stays at 60°. At most a few corners per job
+would gain, and the missed ones seen so far were cleaned on another pass.
+The 10 unknown cases weren't checked against the map.
+
+**Possible change (not pursued):** lowering the 60° bound (for example to 45°,
 `0x42340000`) would let the 30–59° band through. That needs a patched
 `libmotion.so` (bind mount, as for the other patches). The risk is running
 the corner manoeuvre (rotate, push into the corner, back out) at obstacles
