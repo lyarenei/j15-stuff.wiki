@@ -269,6 +269,33 @@ where the robot was.
 of −80° to −90° (70) are inner corners seen by the outer test and are
 correctly rejected.
 
+**Checked against the robot's position.** `UpdatePose - BodyPose x, y, θ`
+(mm, degrees, about every 0.2 s) gives the pose for each calculation. Two
+corrections to the table above:
+
+- The `find inner right angle` lines don't come from the mopping decision.
+  They come from the wall-follow circling start (`WFCircular::_enterStart -
+  start Circular for mode:5,reason:16` and similar). The mopping
+  `_enterStart` that follows measures again from the same spot, after the
+  robot has started turning. That's why 13 of the 41 `01 B` decisions show
+  30–59° and 8 show 10–29°: the corner was already found, and the manoeuvre
+  still ran.
+- Counting only the first calculation of each mopping decision leaves
+  **18 `cannot find` results in the 30–59° band**:
+
+  | Case | Count |
+  |---|---|
+  | same spot (≤ 6 cm) as a corner found within ±10 s, so handled anyway | 4 |
+  | same spot as a corner found on another pass (minutes apart), measured 48–60° | 4 |
+  | no corner ever found at that spot | 10 (7 of them ≥ 45°; 3 are one spot in a row) |
+
+So over the four saved mopping jobs the logs show 4 likely missed corners,
+plus up to 10 unknown cases, against 57 handled ones. The 4 were found on
+another pass anyway. Whether the 10 unknown cases are corners needs their
+position on the map. The fit is in
+[obstacle-avoidance-investigation](obstacle-avoidance-investigation#planner-coordinates-on-the-valetudo-map)
+(`BodyPose` mm / 1000 = planner metres).
+
 **Possible change (untested):** lowering the 60° bound (for example to 45°,
 `0x42340000`) would let the 30–59° band through. That needs a patched
 `libmotion.so` (bind mount, as for the other patches). The risk is running
