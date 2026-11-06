@@ -14,6 +14,7 @@
 - [water-tank](water-tank-investigation) (open)
 - [persistent-logs](persistent-logs) (solved)
 - [wifi-heatmap](wifi-heatmap-investigation) (open)
+- [feature-leads](feature-leads) (open)
 
 **Valetudo**
 - [comparison](valetudo-comparison)

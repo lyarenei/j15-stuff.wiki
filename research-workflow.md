@@ -146,6 +146,8 @@ Addresses in these docs are for these exact builds:
 | `/usr/navi/video_node` | `e2b7334b8f4fe00ce9b095b3ae01985b8ec231bf26486341527c375e4939ffb2` |
 | `/usr/navi/planner_node` | `8a3785620d62c74676b38f30b695da1eb616b61513a0a8f51f23458301c47669` |
 | `/usr/navi/data_node` | `18cdaf1f01b2d98d99579bda89bfe1e73ee97a0d9bb300570a68f255f355c58e` |
+| `/usr/navi/detect_node` | `8cb821f78ec413f89b73097a315e90c61bfdf47d62b2535bf3bd1eaf5fa8cf67` |
+| `/usr/navi/audio_node` | `2ccbd5d1dc1e5f5b3d2d7b8715a7627357cc06c98ad3601c3ea9a3b20753792e` |
 | `/usr/navi/manager_node` | `049e9d56d2c0dee98209871deb74fa31006b3bcd730e8b8abaf2d072215b50da` |
 | `/usr/lib/libmotion.so` | `729c0c536dd8831886d1a5d1d35beff1eef8cb4c76f827fe5480ffee16c7f5f9` |
 | `/usr/navi/planner.json` | `27e9338adeca810347c3f5567b1eb684c3ccee77215345d3fbd157ed93d229ec` |

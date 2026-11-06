@@ -237,6 +237,11 @@ The NAND partitions, the stock OTA/recovery update chain, and how likely a
 reflash is to brick the robot are in
 [firmware-flashing-investigation](firmware-flashing-investigation).
 
+## Unexposed features
+
+Go to point, patrol with photos, camera clips, the `audio_node` player and
+battery health data are described in [feature-leads](feature-leads).
+
 ## Method notes
 
 See [research-workflow](research-workflow) for the tools and techniques
