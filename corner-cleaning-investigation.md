@@ -24,9 +24,12 @@ firmware?
 - The firmware also has an inner-corner manoeuvre that uses a swing-out
   side brush (`wf_side_brush_action_enable`). The J15 Pro Ultra has no such
   brush (only the J15 Max Ultra does), so it doesn't apply here.
-- "Fish tailing" (`wf_fish_tailing_enable`, `false`) also exists in the code
-  but can't be switched from the app protocol on this firmware. Turning it
-  on means a changed `planner.json`, see [Options](#options).
+- "Fish tailing" (`wf_fish_tailing_enable`, `false`) can't be switched from
+  the app protocol on this firmware. It isn't a separate manoeuvre: it mostly
+  piggybacks on gap deep cleaning and on its own changes the wall distance
+  by about 1 mm, see [Fish tailing](#fish-tailing-motionconfig0xaf). The
+  30° "fish tail action" in the logs is part of the furniture-legs routine
+  and already runs.
 
 Everything below is static analysis of the binaries listed in
 [research-workflow](research-workflow#binaries-examined), plus the
@@ -165,11 +168,56 @@ the GOT slot at `0x1faae8`.
   `_forwardLeaveConner` / `_recoverPose` steps. No `10` or `11` lines, which
   is consistent with edge deep vacuum always being off.
 
+### Fish tailing (`MotionConfig+0xaf`)
+
+`MotionConfig+0xaf` is read in five places, all listed below. Nothing in
+`WFCircularMotion` reads it.
+
+- **`WallFollowDecision::GetTrackingValue`** (`0x151500`), zone-following
+  modes 2 and 5 only. Normally it returns `MotionConfig+0x154`, which is 184
+  in the logs (`WFDecision::GetTrackingValue - mode=2, value=184`, same for
+  mode 5; it matches `wf_line_laser_tracking_value`/`wf_psd_tracking_value`).
+  With fish tailing on it returns `MotionConfig+0x1a4` instead, plus 5 when
+  `WallFollowDataMngr::GetOnCarpetStatus()` is true. `+0x1a4` is set to 185
+  by the `MotionConfig` constructor (`str w6, [x3, #0x1a4]`, `w6 = 0xb9`)
+  and `PlannerConfig::set_motion_wallfollow_config` never writes it (it writes
+  `+0x1a0` and `+0x1a8`). So the tracking target goes from 184 to 185 off
+  carpet and to 190 on carpet: about 1 mm.
+- **`TrackingMotion::_runonceTrackWallState`** (`0x17ef90`). While tracking a
+  wall, `fish_tailing || _isGapDeepCleanTrigger()` adds the encoder distance
+  to a counter (`this+0x2c8`). Once the counter is over 80 mm **and**
+  `_isGapDeepCleanTrigger()` is true, it clears the counter and stops
+  tracking with result 22 (`0x180b90`), which is the gap deep-clean action.
+  `_isGapDeepCleanTrigger` (`0x17e9b0`) is
+  `GetIsGapEnvStatus() && GetMopExtendEnv()`, and `GetIsGapEnvStatus`
+  (`0x13ffa0`) returns false unless `wf_gap_mop_enable`
+  (`MotionConfig+0xb0`) is on. Fish tailing alone only fills the counter;
+  the action still needs gap deep cleaning.
+- **`FindwallFSM::RotateByDegreeState::react`** (`0x15d930`). If
+  `MotionConfig+0x131` is set (from `PlannerConfig+0x56d`, key not
+  identified), the rotate-done threshold is 0.4 unless fish tailing **or**
+  gap mop is on, in which case it's 0.1 (as it is when `+0x131` is clear).
+  Fish tailing and gap mop are treated the same here.
+
+The `fish tail action trigger / ready in / finish` log lines come from
+`WFCircularMotion::_renewCrossObsByLegsEvents` (`0x15f9f0`), the
+furniture-leg circling state machine (`RunLegsCrossObsActions`, sub-state at
+`this+0x770`). The robot turns about 30° in place with the mop extended
+(the `degree` values differ by 30). It doesn't read `MotionConfig+0xaf`. The
+saved logs show 42 of these sequences with `wf_fish_tailing_enable` off, so
+it belongs to furniture-legs handling, which is already on while mopping.
+
+**Conclusion:** turning on `wf_fish_tailing_enable` with a `planner.json`
+override would move the wall-tracking target by 1 mm (6 mm on carpet), and
+would otherwise behave like a partial gap deep cleaning. Gap deep cleaning
+is already available as Valetudo's "Mop twist" switch (toggle `0x2e`). The
+override isn't worth doing.
+
 ### Others
 
 | Flag | Read by | Notes |
 |---|---|---|
-| `fish_tailing` | `WallFollowDecision::GetTrackingValue`, `FindwallFSM::RotateByDegreeState::react`, `TrackingMotion::_runonceTrackWallState`, `WFCircularMotion::_renewCrossObsByLegsEvents` (`fish tail action trigger`) | changes the wall-tracking value, so probably how close the robot follows the wall. Not looked at in detail |
+| `fish_tailing` | `WallFollowDecision::GetTrackingValue`, `FindwallFSM::RotateByDegreeState::react`, `TrackingMotion::_runonceTrackWallState` (2×) | see [Fish tailing](#fish-tailing-motionconfig0xaf). Not read by `WFCircularMotion` |
 | `gap_mop` | `WallFollowDataMngr::GetIsGapEnvStatus`, `FindwallFSM::RotateByDegreeState::react` | |
 | `legs_circular` | `WFCircularMotion::_isNeedLegsCircular` | |
 | `ai_circular` | `TrackingMotion::_isVirtualBumperTrigger`, `WallFollowDecision::_ableCrossAIObstacle` | |
@@ -201,7 +249,8 @@ angle feedback and no `BrushCommand` lines, which fits. Keep
    (as planned for `manager_node`, see
    [room-order-investigation](room-order-investigation#packaging-roomorder)).
    Changes to try one at a time:
-   - `wf_fish_tailing_enable: true`;
+   - `wf_fish_tailing_enable: true` (low value, see
+     [Fish tailing](#fish-tailing-motionconfig0xaf));
    - the lidar wall-tracking distances (`wf_lidar_crtl_SET_DISTANCE` 200,
      `wf_lidar_tracking_value` 190, `virtual_bumper` distances 170–227 mm):
      smaller values bring the robot closer to walls. This is riskier: more
@@ -231,6 +280,7 @@ angle feedback and no `BrushCommand` lines, which fits. Keep
 | 0x9C handler | `manager_node` `CIotCommunicationHandler::handleIotMsg0x02_0x9C` (`0x81d390`), ID table `0xac9440`, jump table `0xac8920` |
 | Mode gating | `manager_node` `CCentralController::_updatePlannerSwitchForSweepMopMode` (`0x77cc50`), `_edgeDeepVacuumAction` (`0x77d910`) |
 | Runtime → config | `planner_node` `PlannerRuntime::SetEnableEdgeDeepVacuum` (`0x5bcb50`) and siblings, `PlannerConfig::set_motion_wallfollow_config` (`0x5707a0`), `WallFollowConfig::LoadConfig` |
+| Fish tailing | `libmotion.so` `WallFollowDecision::GetTrackingValue` (`0x151500`), `TrackingMotion::_runonceTrackWallState` (`0x180998`, `0x181f4c`), `_isGapDeepCleanTrigger` (`0x17e9b0`), `FindwallFSM::RotateByDegreeState::react` (`0x15dbf8`); legs fish-tail action `WFCircularMotion::_renewCrossObsByLegsEvents` (`0x15f9f0`) |
 | Corner routines | `libmotion.so` `BackwardMotion::_enterBackward`, `_isEdgeDeepVacuumTrigger`, `WallFollowDataMngr::IsEdgeDeepVacuumTrigger`, `MoppingMotion::{_enterStart, _isInnerRightAngleEnv, _isOuterRightAngleEnv, _isArrivedConner}` |
 | Planner logs | `/userdata/logs/app/planner/planner.*.log[.gz]` (`[COV] WFMopping`, `WFBackwardMotion`, `PlannerCore::Enable*`) |
 | Valetudo | `MideaCollisionAvoidantNavigationControlCapability.js`, `MideaMopTwistControlCapabilityV2.js`, `MideaMopExtension*.js` |
