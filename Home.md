@@ -23,7 +23,7 @@ offsets refer to the exact binaries listed in
 - [corner-cleaning-investigation](corner-cleaning-investigation): cleaning closer into corners. **Open**, mapped but untested.
 - [water-tank-investigation](water-tank-investigation): dock tank level estimation (`tankwatch`). **Open**, constants from one measured job.
 - [persistent-logs](persistent-logs): keeping logs across reboots (`persistlog`). **Solved**.
-- [wifi-heatmap-investigation](wifi-heatmap-investigation): Wi-Fi signal strength over the map. **Open**, data sources found.
+- [wifi-heatmap-investigation](wifi-heatmap-investigation): Wi-Fi signal strength over the map. **Open**, `wifimap` built, not yet run on a real job.
 
 ## Valetudo
 
