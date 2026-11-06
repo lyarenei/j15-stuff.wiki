@@ -213,6 +213,69 @@ would otherwise behave like a partial gap deep cleaning. Gap deep cleaning
 is already available as Valetudo's "Mop twist" switch (toggle `0x2e`). The
 override isn't worth doing.
 
+### Why the mop corner routine often logs "cannot find special mop env"
+
+`01 cannot find special mop env` (241 times in the saved logs, against 57
+`01 A`/`01 B`) is **not** a miss rate for real corners.
+
+**When it runs.** `WFMotionFSM` enters `MoppingState` (log
+`MoppingState::entry`, `start wallfollow mopping`) every time wall tracking
+is interrupted: after a bumper or virtual bumper stop, after
+`tracking lost!` (54 times, the wall ends), and after a find-wall rotation.
+`MoppingMotion::_enterStart` then checks for a corner each time, so most
+calls happen away from corners.
+
+**Inner corner test** (`MoppingMotion::_isInnerRightAngleEnv`, `0x167230`):
+
+- Two lidar windows from `_getLidarValidPoints`, each described by
+  `{angle_from, angle_to, max_dist, min_dist}` floats:
+  - side wall: `0x1b90c0` = 360° → 315°, 170–300 mm;
+  - front wall: `0x1b90b0` = 315° → 180°, 170–350 mm.
+- `_innerAngleCal` (`0x161ad0`) returns false (no log line) unless at least
+  one window has more than 20 points. Each line angle is the **mean of the
+  angles between consecutive points** (`atan2`, wrapped to 0–360°). The side
+  angle is computed with a −90° shift when the wall-follow direction
+  (`this+0x2fc`) is 4. If the front window has fewer than 2 points, the front
+  angle is the constant **180**. That's the `line angle:…,180.000000` seen in
+  the logs, and it means no wall within 350 mm in front.
+- Corner if `60° < front − side < 110°` (immediates `0x42700000` at
+  `0x167324` and `0x42dc0000` at `0x167310`). These are code constants, not
+  `planner.json` keys.
+
+What the saved logs show, per `_innerAngleCal` line (front − side):
+
+| Result | Count |
+|---|---|
+| no front wall (180) | 158 |
+| 0–9° (front window sees the same straight wall) | 28 |
+| 10–29° | 26 |
+| 30–59° | 31 |
+| **60–109°: inner corner found** | **56** |
+| ≥ 110° | 6 |
+
+Every calculation between 60° and 110° was accepted, and none outside it,
+so the gate works as coded. Most "cannot find" results had no wall in front
+at all. The open question is the **30–59° band**. The front window is 135°
+wide and starts right next to the side window, so near a corner it can
+contain points from both walls. Their mean then falls between the two wall
+directions, and a real right angle could be measured as 40–50°. In several
+of these cases, the next calculation a few seconds later (after the robot
+moved) did find the corner. This hasn't been proven: the logs don't show
+where the robot was.
+
+**Outer corner test** (`_isOuterRightAngleEnv`, `0x167080`) uses
+`_rightAngleCal` (front sentinel 90) and a ±15° check
+(`fmov s1, #15.0` at `0x167198`). 16 found. The lines with a side − front
+of −80° to −90° (70) are inner corners seen by the outer test and are
+correctly rejected.
+
+**Possible change (untested):** lowering the 60° bound (for example to 45°,
+`0x42340000`) would let the 30–59° band through. That needs a patched
+`libmotion.so` (bind mount, as for the other patches). The risk is running
+the corner manoeuvre (rotate, push into the corner, back out) at obstacles
+or angled walls that aren't corners. To check first: log pose with each
+`_innerAngleCal` line and compare the 30–59° cases against the map.
+
 ### Others
 
 | Flag | Read by | Notes |
@@ -281,6 +344,6 @@ angle feedback and no `BrushCommand` lines, which fits. Keep
 | Mode gating | `manager_node` `CCentralController::_updatePlannerSwitchForSweepMopMode` (`0x77cc50`), `_edgeDeepVacuumAction` (`0x77d910`) |
 | Runtime → config | `planner_node` `PlannerRuntime::SetEnableEdgeDeepVacuum` (`0x5bcb50`) and siblings, `PlannerConfig::set_motion_wallfollow_config` (`0x5707a0`), `WallFollowConfig::LoadConfig` |
 | Fish tailing | `libmotion.so` `WallFollowDecision::GetTrackingValue` (`0x151500`), `TrackingMotion::_runonceTrackWallState` (`0x180998`, `0x181f4c`), `_isGapDeepCleanTrigger` (`0x17e9b0`), `FindwallFSM::RotateByDegreeState::react` (`0x15dbf8`); legs fish-tail action `WFCircularMotion::_renewCrossObsByLegsEvents` (`0x15f9f0`) |
-| Corner routines | `libmotion.so` `BackwardMotion::_enterBackward`, `_isEdgeDeepVacuumTrigger`, `WallFollowDataMngr::IsEdgeDeepVacuumTrigger`, `MoppingMotion::{_enterStart, _isInnerRightAngleEnv, _isOuterRightAngleEnv, _isArrivedConner}` |
+| Corner routines | `libmotion.so` `MoppingMotion::_innerAngleCal` (`0x161ad0`), lidar windows `0x1b90b0`/`0x1b90c0`, `BackwardMotion::_enterBackward`, `_isEdgeDeepVacuumTrigger`, `WallFollowDataMngr::IsEdgeDeepVacuumTrigger`, `MoppingMotion::{_enterStart, _isInnerRightAngleEnv, _isOuterRightAngleEnv, _isArrivedConner}` |
 | Planner logs | `/userdata/logs/app/planner/planner.*.log[.gz]` (`[COV] WFMopping`, `WFBackwardMotion`, `PlannerCore::Enable*`) |
 | Valetudo | `MideaCollisionAvoidantNavigationControlCapability.js`, `MideaMopTwistControlCapabilityV2.js`, `MideaMopExtension*.js` |
