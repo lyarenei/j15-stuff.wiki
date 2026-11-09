@@ -72,9 +72,10 @@ Checked and found consistent: 0x01, 0x02 (used values), 0x20, 0x21, 0x26, 0x27, 
 
 | cmd | What it does (handler evidence) |
 |---|---|
-| 0x04 | StartGoToPoint (x, y): go to a point |
+| 0x04 | StartGoToPoint (x, y): drives to the point and cleans 1 m × 1 m around it (point clean; see [task-types-investigation](task-types-investigation#point-clean-setting-0x04)) |
 | 0x06 | Schedules: Add/Remove/Enable/Disable CleanPlan |
-| 0x07, 0x08 | Small handlers with no named callees (unresolved) |
+| 0x07 | `[0]` = 1 → `CCentralController::SetFault(1, 0)`, no reply (purpose not established) |
+| 0x08 | Stub, replies OK |
 | 0x09 | StartSpecialCruiseView (patrol points) |
 | 0x0A | StartSnapOrRecord (camera snapshot/record) |
 | 0x0D | ClearWarning |
@@ -106,7 +107,7 @@ Checked and found consistent: 0x01, 0x02 (used values), 0x20, 0x21, 0x26, 0x27, 
 | 0x9E | PlaySound /oem/sound/N.mp3 |
 | 0x9F | ProcStationKeyEvent (emulate a dock key) |
 | 0xA0 | SetLDSReboot / SetRobotReset |
-| 0xA3 | SetTargetReminderSetting |
+| 0xA3 | SetTargetReminderSetting: `[0]` type (must be 0), `[1]` switch, `[2]` room id ([task-types-investigation](task-types-investigation#target-reminder-state-16)) |
 | 0xA4 | ExitDocker |
 | 0xC1 | Mop auto-dry thread ("p auto dry") |
 | 0xC2 | Station work mode / test mode |
@@ -114,7 +115,7 @@ Checked and found consistent: 0x01, 0x02 (used values), 0x20, 0x21, 0x26, 0x27, 
 | 0xC6 | Status push only |
 | 0xC8 | SetReportSoundMode / special tests |
 | 0xCD, 0xCF | Exhibition-mode device control / info |
-| 0xD0 | Voice-assistant TLV (VoiceStartAutoClean / CallClean, skip-clean) |
+| 0xD0 | Voice-assistant TLV (tag u16 BE, len u8, value): command `0x04` auto clean, `0x0C` call clean (find a person, clean around them), `0x0D` skip clean ([task-types-investigation](task-types-investigation#call-clean-and-find-human-setting-0xd0)) |
 | 0xD2 | "global-carpet-strategy" |
 
 ## (d) Open questions / not covered
