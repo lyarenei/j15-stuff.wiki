@@ -1,7 +1,7 @@
 # Investigation: robot and dock LEDs
 
-**Status:** open (static analysis plus saved logs; nothing tried on the
-robot). Addresses are for the builds in
+**Status:** open (static analysis plus saved logs; the `chassis.ui_led`
+config switch was tried on the robot, nothing else). Addresses are for the builds in
 [research-workflow](research-workflow#binaries-examined).
 
 ## Goal
@@ -19,7 +19,9 @@ a custom state.
   (Sleep), and 5 minutes after charging completes on the dock (standby, see
   [standby-and-charging-investigation](standby-and-charging-investigation)).
 - `data_node` has a config switch, `chassis.ui_led`, that forces colour 0
-  into every LED command.
+  into every LED command. Tried on the robot: it does **not** switch the
+  LEDs off. The main button shows a dim white with a red tint instead of
+  white. It doesn't touch the dock light.
 - The IPC requests are tiny (3 bytes for the robot, 9 for the dock), and
   `manager_node` only re-sends an LED when its wanted value changes, so a
   local program's own request would stay until the next state change.
@@ -68,9 +70,11 @@ u8 `100` (constant, probably brightness).
 | 4 | Wi-Fi | `CDataNode::SetWifiLed` (@0x9683e0) always uses type 4 |
 | 6 | auxiliary indicator | fast blink from `CtrlBleLedDisplay` (@0x777820), slow blink in VoiceInteraction; the physical LED isn't identified |
 
-When `chassis.ui_led` is false (`DataConfig+0x20e`), data_node forces
-`color=0` in every LED command. What the motor controller shows for
-colour 0 with a non-zero mode isn't known.
+When `chassis.ui_led` is false (`DataConfig+0x20e`, copied to
+`LedDevice+0x78`), `LedDevice::SetLed` takes a separate path (@0x6a3184)
+that writes colour 0 into the command and keeps the `freq` byte from the
+mode. The motor controller doesn't treat colour 0 as "off", see
+[the test](#test-chassisui_led-false).
 
 ### Who decides
 
@@ -131,6 +135,33 @@ states, and colour none with effect 0 on standby entry.
 | `type=4 freq=25 color=4` | Wi-Fi connecting |
 | `type=6 freq=0 color=0` | boot |
 
+## Test: `chassis.ui_led` false
+
+An edited copy of `/usr/navi/data-V15Overseas.json` (`"ui_led": false`) was
+bind-mounted over the original from `/tmp`, and `data_node` was killed so
+that `track` restarted the stack (the new `data_node` was up 4 s later).
+Nothing was written to flash, so a reboot undoes it.
+
+Commands in the `data_node` log afterwards, robot docked and fully charged:
+
+| Command | Seen on the robot |
+|---|---|
+| `type=6 freq=0 color=0` | (LED not identified) |
+| `type=1 freq=255 color=0` | main button **dim white with a red tint** |
+| `type=1 freq=10 color=0` | sent briefly during start-up, not observed separately |
+
+- Colour 0 with `freq=255` is not dark. The motor controller lights the LED
+  dimly in an off-white colour. Only `freq=0` (mode off) is dark, as in
+  Sleep.
+- The home button and the Wi-Fi LED were dark, but no command for types 2
+  and 4 was sent after the restart, so this says nothing about colour 0 on
+  those LEDs.
+- The dock light stayed on, white. As expected: it goes through
+  `mcu-request-station-led`, which doesn't look at `ui_led`.
+
+So the switch alone only dims the main button, and it also replaces the red
+error blink and the red low-battery signal with the same dim colour.
+
 ## Do-Not-Disturb and settings
 
 No LED function is reachable from the DND path: `_controllerRepeatTimer`
@@ -155,12 +186,24 @@ camera fill light).
 ## Options for "LEDs off"
 
 1. Set `chassis.ui_led: false` in a bind-mounted `data-V15Overseas.json`.
-   One line, but it depends on what the motor controller does with colour 0.
+   Tested: dims the main button, doesn't switch it off, and doesn't cover
+   the dock light.
 2. A small helper that sends `{1,0,0}`, `{2,0,0}`, `{4,0,0}`, `{6,0,0}` and
    a dock request with colour none, and repeats them after state changes
    (following `[SetLed]` lines in the manager log), during a time window.
 3. A binary patch that makes `UpdateLedStatus`/`UpdateStaLedStatus` return
    early.
+4. Option 1 plus a one-instruction patch in `data_node`, so that the
+   `ui_led`-off path also sends `freq=0`: at @0x6a31a4 (file offset
+   `0x2a31a4`) replace `strb w2, [sp, #0x52]` (`e2 4b 01 39`) with
+   `strb wzr, [sp, #0x52]` (`ff 4b 01 39`). The config switch then really
+   means "robot LEDs off". Untested. Every LED type goes through this
+   store when the switch is off, the Wi-Fi LED (type 4) included. The dock
+   light isn't covered.
+
+Options 1, 3 and 4 are static (always off). Only option 2, or a patch in
+`manager_node` that asks `CCleanCtrl::IsInDNDTime` (@0x9550d0), can follow
+the Do-Not-Disturb window.
 
 A docked, fully charged robot already blanks LED 1 and the dock LED after
 5 minutes through standby, so the gain is mostly for the charging phase and
@@ -170,5 +213,6 @@ the Wi-Fi LED.
 
 - Does the REP socket accept a second client while `manager_node` is
   connected?
-- What do colour 0 with mode ≠ 0, and freq 254, look like?
+- What does freq 254 look like? What does colour 0 look like on the home
+  button and the Wi-Fi LED?
 - Which physical LED is type 6? Is the Wi-Fi LED lit during standby?
