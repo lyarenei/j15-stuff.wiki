@@ -23,7 +23,11 @@ offsets refer to the exact binaries listed in
 - [corner-cleaning-investigation](corner-cleaning-investigation): cleaning closer into corners. **Open**, mapped but untested.
 - [water-tank-investigation](water-tank-investigation): dock tank level estimation (`tankwatch`). **Open**, constants from one measured job.
 - [persistent-logs](persistent-logs): keeping logs across reboots (`persistlog`). **Solved**.
-- [feature-leads](feature-leads): firmware features Valetudo doesn't expose (go to point, patrol photos, speaker, battery health). **Open**, static analysis only.
+- [feature-leads](feature-leads): firmware features Valetudo doesn't expose (go to point, patrol photos, speaker, battery health, developer tools in the image, config tunables). **Open**, static analysis only.
+- [task-types-investigation](task-types-investigation): cleaning states Valetudo never starts (point clean, call clean with person search, carpet and stain passes, target reminder, missed-area report). **Open**, static analysis only.
+- [ui-leds-investigation](ui-leds-investigation): who drives the robot and dock LEDs, and how to switch them off. **Open**, static analysis only.
+- [ir-remote-investigation](ir-remote-investigation): the IR receivers as Linux devices, the firmware's showroom-only remote handling. **Open**, static analysis only.
+- [standby-and-charging-investigation](standby-and-charging-investigation): the standby (ERP) mode, wake sources, charge protection. **Open**, static analysis only.
 - [wifi-heatmap-investigation](wifi-heatmap-investigation): Wi-Fi signal strength over the map. **Open**, `wifimap` built, not yet run on a real job.
 
 ## Valetudo

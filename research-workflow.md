@@ -155,5 +155,8 @@ Addresses in these docs are for these exact builds:
 | `/usr/bin/recovery` | `bc33af3f15bdccac3cb0ff5120099d51a6e23098514952bbbea80e8de952d09a` |
 | `/usr/bin/midea_ota` | `ccce129ab5c3fcf36f94a6d0e2adce394f34f4fb3c35f63b60038b6fc3aa7804` |
 | `/usr/lib/libsample_plugin.so` | `5b3fbca5d8421e71cdf0ffe893587ce089f7970507eacf97abfa0276d66480f1` |
+| `/usr/navi/monitor_node` | `bc16626deda0a873e2c04f8408712ce7ac9c71ecfd3692e30c6f589ba755741a` |
+| `/usr/navi/detect_recorder_node` | `bec1274b3118aab9fc7b793c81117bb631dc6d988596e164da70e4da52cd6a76` |
+| `/usr/navi/segment_recorder_node` | `8a157cc99881421e8cc986c5257586e32a76f9a1b82b5a2aa110d5ca2fd02304` |
 
 Check with `sha256sum` on the robot before trusting any address.

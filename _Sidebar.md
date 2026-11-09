@@ -15,6 +15,10 @@
 - [persistent-logs](persistent-logs) (solved)
 - [wifi-heatmap](wifi-heatmap-investigation) (open)
 - [feature-leads](feature-leads) (open)
+- [task-types](task-types-investigation) (open)
+- [ui-leds](ui-leds-investigation) (open)
+- [ir-remote](ir-remote-investigation) (open)
+- [standby-and-charging](standby-and-charging-investigation) (open)
 
 **Valetudo**
 - [comparison](valetudo-comparison)

@@ -239,8 +239,23 @@ reflash is to brick the robot are in
 
 ## Unexposed features
 
-Go to point, patrol with photos, camera clips, the `audio_node` player and
-battery health data are described in [feature-leads](feature-leads).
+Go to point, patrol with photos, camera clips, the `audio_node` player,
+battery health data, the developer tools in the image (`monitor_node`,
+`detect_recorder_node`) and the JSON tunables are described in
+[feature-leads](feature-leads). The cleaning states behind them (point
+clean, call clean, carpet and stain passes), the state and message enums
+of `manager_node`, and the missed-area report are in
+[task-types-investigation](task-types-investigation).
+
+## LEDs, IR receivers, power modes
+
+- The button LEDs and the dock light are set by `manager_node` from a state
+  table, through `mcu-request-set-led` and `mcu-request-station-led`:
+  [ui-leds-investigation](ui-leds-investigation).
+- The four docking IR receivers are rc-core devices (`rc0`–`rc3`, lirc and
+  input events): [ir-remote-investigation](ir-remote-investigation).
+- Sleep, standby (ERP), DOE and the charge-protect interlock:
+  [standby-and-charging-investigation](standby-and-charging-investigation).
 
 ## Method notes
 
