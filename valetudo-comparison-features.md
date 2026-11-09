@@ -91,8 +91,8 @@ Unknown mode falls back to 14400 s. Station work mode 2 halves the time. Method 
 
 ## (d) Open questions
 
-1. Is RobotType 26 in recognition2's `MCUStatus` the same enum as `ManagerRuntime+0xf0`? What is this dock's StationType (`_stationType:%d` debug-level, not in logs)? Names of capability bytes `+0x10d…+0x132`?
-2. Does the Pro Ultra dock actually heat wash water (Valetudo exposes cold/warm/hot) and cut hair? Firmware gates both on dock capability, not checked here.
+1. Answered in [model-capabilities-investigation](model-capabilities-investigation): the manager logs `robot_type[0x1a] StationType[0x20]`, and most capability bytes `+0x10d…+0x132` are identified by their readers there. A few remain unnamed.
+2. Answered there too: the dock series of the unit examined (`0x20`) has the water-heating flag and the firmware sends heating commands; hair cutting is gated by a robot flag (`+0x109`, set for type `0x1a`), not by the dock.
 3. The firmware default for `mop-smart-dry-mode`, and whether mode 0 is a "smart"/ambient-temperature mode (`manager.json MopHotDry` table 2–3.5 h) despite the 6 h table entry.
 4. Meaning of GroundMaterialType 1 and 4, and of the exact `0x5E` carpet_behavior enum.
 5. Does QUICK route auto-revert after one clean?

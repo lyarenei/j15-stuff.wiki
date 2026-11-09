@@ -131,6 +131,18 @@ defined in the executable, such as `MotionConfig`, is reached from a
 library through a GOT slot (`adrp`/`ldr`), not with `adrp`/`add`. Searching
 the executable for its readers then finds only the writers.
 
+**Emulate table-building functions.** A function that only turns an id
+into a set of flags (a long `switch` of constant stores, such as
+`ManagerRuntime::UpdateRobotCapability`) is quicker to run than to read.
+Map the ELF's `PT_LOAD` segments into Unicorn (`pip install unicorn`),
+point `x0` at a zeroed fake object with the id written at its offset, skip
+every `bl` in a code hook, run to the return address, and dump the object.
+Looping over all ids and comparing the dumps gives the per-model table
+directly. The flag meanings then come from grepping the disassembly for
+`ldrb` at those offsets. This is how
+[model-capabilities-investigation](model-capabilities-investigation) was
+done.
+
 **Analysing logs over time.** glog lines are
 `<I|W|E|F>MMDD HH:MM:SS.micro <tid>] [<TAG>] Class::Func - message`. There's
 no year, and rotated `.gz` files are often truncated (read as much as
