@@ -1,8 +1,9 @@
 # Investigation: task types Valetudo doesn't start
 
-**Status:** open (static analysis plus saved logs; nothing tried on the
-robot). Addresses are for `manager_node` unless prefixed `planner:`, for
-the builds in [research-workflow](research-workflow#binaries-examined).
+**Status:** open (static analysis plus saved logs and a read-only check of
+the robot's listening ports; the feature was not triggered). Addresses are
+for `manager_node` unless prefixed `planner:`, for the builds in
+[research-workflow](research-workflow#binaries-examined).
 
 ## Goal
 
@@ -17,7 +18,7 @@ use it.
 | Task | Trigger | Usable from a local client? |
 |---|---|---|
 | Point clean | SETTING `0x04` (x, y) | yes. This is what "go to point" does: a 1 m × 1 m spot clean at the point |
-| Call clean + find human | SETTING `0xD0`, TLV command `0x0C` | yes, no gate found. Needs a test that the camera finds a person |
+| Call clean + find human | SETTING `0xD0` cmd `0x0C`, or a local frame to TCP 12127 | yes, no gate found; camera person-detection probably works, never seen run |
 | Skip clean | SETTING `0xD0`, TLV command `0x0D` | reachable; tags only partly decoded |
 | Carpet pass before the job | SETTING `0x5E` flag bit 0 (sweep carpets first) | indirect |
 | Stain clean | the planner, when it finds a stain and the switch is on | nothing to trigger |
@@ -125,32 +126,105 @@ The reply is `RespIotCmd(2, 0xD0, result)`: 1 for an empty TLV list, 0
 otherwise, including unknown commands. Minimal call-clean payload:
 `00 01 01 0C`, optionally followed by `00 03 01 <mode>`.
 
-What happens:
+### How an MSmart command reaches the handler
 
-1. From Idle, Pause or Station the robot enters state 18 (FindHuman). A
-   running task is paused first.
-2. `CPlannerNode::StartFindHuman()` (@0x9761d0). The planner's
-   `FindHumanTask` (planner:0x6bc920) rotates the robot in place in steps,
-   waits at each heading for a person detection from the camera, then
-   turns to the person. `planner.json`: `find_target_rotate_speed` 30,
-   `call_to_clean_find_range` 90.
-3. The manager switches the AI masks while searching (`SetAlgoMask`,
-   `SetAIFunctionMask(8)`, `StartAccumulateLaser`) and restores them after.
-4. Found (FIND_HUMAN_WITH_SLAM): `GetHumanGrid()` (@0x9750b0) gives the
-   person's grid position, CALLCLEAN_START moves to state 19, and
-   `StartCallToClean` (@0x976130) cleans a square of
-   ± `call_to_clean_radius_grids` (15 cells, about 1.5 m × 1.5 m) there.
-5. Not found: `450.mp3`, stop. Clean failed: `306.mp3`.
-6. When done, the paused task resumes or the robot goes home.
+`_initHandlerMap` (@0x810f60) registers every handler unconditionally, so a
+locally injected frame is handled like a cloud/app command. The frames
+arrive on a plain TCP server inside `manager_node`:
 
-The only gate found is low battery. Nothing on this path checks
-`functional_component.voice`, the robot type or the product. The prompt
-files `450.mp3` and `306.mp3` and the model `humanseg.bin` are present.
-Not known: whether `detect_node` on this model delivers person detections
-for the algo bits used (`0x40`, `0x80`). Never seen in the saved logs.
+- `CIotCommunicationHandler::Initialize` calls `CIotTransport::ServerInit(12127)`
+  (@0x8210d0). Confirmed live: `manager_node` listens on `0.0.0.0:12127` and
+  `iot_node` is connected to it as the client. iot_node only relays
+  cloud/app MSmart frames into this socket, so a local program can open the
+  same socket and inject one. (A map/argv channel is on 12108, data_node on
+  12128; the command channel is 12127.)
+- A frame is a single `len + 1` byte packet (`CIotTransport::_RecvDataParser`
+  @0x8419d0, `_CheckSum` @0x8414f0):
+
+  | index | field |
+  |---|---|
+  | 0 | `0xAA` head |
+  | 1 | `len` (position of the checksum byte) |
+  | 2..8 | MSmart header (not checked by the dispatcher) |
+  | 9 | message type — `0x02` for the settings handlers |
+  | 10, 11 | header (not checked) |
+  | 12 | command, e.g. `0xD0` |
+  | 13.. | payload (the TLV list) |
+  | len | checksum = `(-sum(frame[1..len-1])) & 0xff` |
+
+  `OnRecvIotFrame` (@0x810470) checks `frame[0]==0xAA`, reads the type at
+  `[9]` and the command at `[12]`, formats `handle0x%02X_0x%02X` and looks it
+  up. The other header bytes are not validated by the dispatcher.
+
+### What the robot does (planner `FindHumanTask`, planner:0x6bc920)
+
+The search is a **single in-place 360° spin**; the robot never drives while
+searching.
+
+1. From Idle, Pause or Station the robot enters state 18 (FindHuman); a
+   running task is paused first. `CPlannerNode::StartFindHuman` (@0x9761d0).
+2. `PlannerTask::IsStartOk` (planner:0x67d760) refuses (status 64) if the
+   robot's cell is in a virtual wall, a no-go or a no-mop zone. There is **no
+   dock check and no localisation check**: on the dock it would simply
+   command a spin, and whether the motion layer refuses that is unknown.
+3. The manager switches the AI masks (`SetAlgoMask`, `SetAIFunctionMask(8)`,
+   `StartAccumulateLaser`) and restores them afterwards.
+4. The robot turns left at `find_target_rotate_speed` (30°/s), ~13.5 s for a
+   full turn, 15 s timeout. No retry counter: it keeps cycling
+   rough-hit → wait until 360° has been used up.
+5. Rough hit (camera, class 14): stop, 500 ms settle, status 62, wait up to
+   1500 ms for an accurate point. Accurate point: turn to face the person at
+   80°/s, status 63.
+6. `GetHumanGrid` (planner:0x59bd60) returns the person's cell (y flipped for
+   the app). **No valid flag**: on failure it returns the stale (0,0) origin,
+   so the manager must rely on the status code, not the grid.
+7. CALLCLEAN_START → state 19 → `StartCallToClean` (@0x976130):
+   `CallToCleanTask` cleans one zone of ± `call_to_clean_radius_grids`
+   (15 cells → ~1.55 m × 1.55 m) around the person, clipped to the map,
+   edge-loop then zigzag, pass count = the third `PointCleanParam` field. It
+   stashes and restores the global coverage layer, so the spot clean doesn't
+   pollute the map's coverage.
+8. Not found: `450.mp3`, stop. Clean failed: `306.mp3`. When done, the paused
+   task resumes or the robot goes home.
+
+Planner status codes to follow in the log
+(`PlannerRuntime::SetCleanStatus - clean status %d ==> %d`): 61
+FIND_HUMAN_START, 62 FIND_ROUGH_HUMAN, 63 FIND_HUMAN_WITH_SLAM, 64
+FIND_HUMAN_FAILED, 65 CALL_TO_CLEAN_START, 66 CALL_TO_CLEAN_FINISH, 67
+CALL_TO_CLEAN_FAILED. The only hard gate found is low battery.
+
+### Does the camera actually find a person? (`detect_node`)
+
+Probably yes on this build, but never confirmed by a log.
+
+- The obstacle detector (`cod-detect.bin`, "yolov7-tiny_obstacle_18_falldown",
+  19 classes) outputs **class 14 = human**. `humanseg.bin` doesn't detect
+  people; it segments the person inside the detector's box so the laser can
+  be matched to the legs. HumanSeg is created and initialises on **every
+  boot** (log: "Human Segmentation creating, algo_mask is : 237"). No
+  product, robot-type or capability gate was found.
+- The manager drives the AI masks per status: 61 → algo `0x41`,
+  `StartAccumulateLaser`, AI function mask 8 (find-human; keeps only class
+  14); 62 → algo `0xC1`/`0x81` (turns HumanSeg on); 64 → restore. This
+  matches what the planner and detect_node check.
+- Rough-detection gate (planner `_isAiRectValid` @0x5b1a00): class 14, score
+  ≥ **0.8**, box bottom in the lower 57 % of the image, bearing roughly
+  straight ahead. The accurate position needs ≥ 160 matched LDS points on
+  the person, more than 0.3 m away.
+- Evidence the model emits people: `semantic.log` has thousands of `type:14`
+  detections (max score 0.975, ~27 % ≥ 0.8) during normal jobs — real
+  people or false positives, unknown.
+- Against: the full chain (rough → segment → laser → navi point) has never
+  run in any saved log, the score and bearing gates are strict, and the
+  camera feed failed to open once ("vcm_ start_capture failed").
+
+The robot's camera has a wide field of view, so framing a standing person is
+not expected to be the limiting factor.
 
 Feature idea: "come here and clean" from a button or an automation; the
-robot looks for a person and cleans around them.
+robot looks for a person and cleans around them. A local tool that opens
+`127.0.0.1:12127` and sends the `00 01 01 0C` frame would trigger it without
+the cloud; a first test should start with the robot off the dock.
 
 ### Fall-down detection toggle
 
@@ -268,8 +342,13 @@ m². It feeds the battery budget for recharge-and-resume
 
 - Does `0x04` only clean the square, or also something on the way? Is the
   third `PointCleanParam` field a pass count?
-- Does `detect_node` report people on this model, so that find-human
-  succeeds?
+- How reliable is class-14 detection in practice (false-positive rate), and
+  how does `FindHumanTask` behave when started on the dock (does the motion
+  layer refuse the spin)? The detection chain looks present (class 14,
+  HumanSeg loaded every boot) but has never run in a log.
+- A byte-perfect crafted `0xD0` frame needs the MSmart header fields at
+  indices 2–8, 10, 11, which the dispatcher ignores; the cleaner path is to
+  capture one real frame from iot_node on `lo:12127`.
 - Skip clean: exact meaning of tags 4, 5 and 6.
 - Where does a client see the clean record (and section `0x1D`)? Valetudo
   talks MSmart; the map channel is a separate path.
