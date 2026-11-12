@@ -1,9 +1,10 @@
 # Modifying robot behaviour
 
 Notes on how the robot software could be changed or extended, from least to
-most invasive. Apart from adding programs on the IPC bus (which `camstream`
-does), **none of this has been tried on the robot yet**. The `roomorder`
-patch (approach 4) is implemented but untested.
+most invasive. Two approaches have been tried on the robot: adding programs
+on the IPC bus (`camstream`) and a patched copy of a node bind-mounted over
+the vendor binary (`obstaclegap`, verified). The `roomorder` patch uses the
+same approach and is implemented but untested. The rest is untried.
 
 ## Why it's feasible
 
@@ -34,7 +35,7 @@ patch (approach 4) is implemented but untested.
 │        /oem/test.mod == "FOFF" ? /usr/navi/start-dushu : /usr/navi/start-dushu-fact start
 │        /usr/bin/midea_ota &
 │        iot_node / iot_node_msmart / midea_robot   (per /oem/product/product_diff.ini IOT_NODE)
-└─ S98_postboot.sh             runs /oem/_root_postboot.sh &   ← custom hook (camstream uses this)
+└─ S98_postboot.sh             runs /oem/_root_postboot.sh &   ← custom hook (each component adds its own line)
 ```
 
 - `/usr/navi/start-dushu` picks the config set from `/oem/midea/device.type`.
@@ -51,8 +52,8 @@ patch (approach 4) is implemented but untested.
   restart command is `cd /usr/navi && ./stop* ; ./start*`, so **killing one of
   these restarts the whole navigation stack**; the other nodes are restarted
   from their old `/proc/PID/cwd` and `cmdline`. In vendor debug mode
-  (`/oem/midea_autorun` exists) it does nothing. Found by static analysis,
-  not tested; details in
+  (`/oem/midea_autorun` exists) it does nothing. Found by static analysis
+  and confirmed on the robot for `planner_node` (via `obstaclegap`); details in
   [room-order-investigation](room-order-investigation#restarting-manager_node).
 - `/oem/test.mod` must stay `FOFF`. Anything else boots the factory test
   stack (`/usr/bin/rk_pcba_test/echo_pcbatest_server`).
@@ -107,8 +108,8 @@ mode, below).
 Copy a node to `/userdata`, change a few bytes (flip a branch, change a
 constant), mount it over `/usr/navi/<node>` and restart the node. Good for
 targeted fixes. As reversible as option 2. Restart the node by killing it
-and letting `track` do it (it restarts every node, see above); the `roomorder`
-component does this.
+and letting `track` do it (it restarts every node, see above); both the `roomorder`
+and `obstaclegap` components do this.
 
 ### 5. Midea's debug mode (`/usr/sbin/debug_mode.sh`)
 
