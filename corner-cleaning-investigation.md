@@ -260,8 +260,8 @@ wide and starts right next to the side window, so near a corner it can
 contain points from both walls. Their mean then falls between the two wall
 directions, and a real right angle could be measured as 40–50°. In several
 of these cases, the next calculation a few seconds later (after the robot
-moved) did find the corner. This hasn't been proven: the logs don't show
-where the robot was.
+moved) did find the corner. The corner lines don't show where the
+robot was, but the pose lines in the same logs do (checked below).
 
 **Outer corner test** (`_isOuterRightAngleEnv`, `0x167080`) uses
 `_rightAngleCal` (front sentinel 90) and a ±15° check
@@ -304,8 +304,8 @@ The 10 unknown cases weren't checked against the map.
 `0x42340000`) would let the 30–59° band through. That needs a patched
 `libmotion.so` (bind mount, as for the other patches). The risk is running
 the corner manoeuvre (rotate, push into the corner, back out) at obstacles
-or angled walls that aren't corners. To check first: log pose with each
-`_innerAngleCal` line and compare the 30–59° cases against the map.
+or angled walls that aren't corners. To check first: compare the position
+(`BodyPose`) of the 10 unknown 30–59° cases against the map.
 
 ### Others
 
