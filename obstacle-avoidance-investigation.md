@@ -225,8 +225,8 @@ Patch installed while docked, before the job.
 - That wire rect (`SlamCostmap2DLayer::_mergeAIRect`) was first merged at 16:17:50, the same second as the first
   trigger. The camera saw the wire only from about 21–25 cm. Location: a
   bare wall corner.
-- **False positive.** There's no cable or any other object
-  at that corner. The detector scored it 0.85–0.87 on the first frames, and
+- **False positive.** There's no cable or any other object at that corner.
+  The detector scored it 0.85–0.87 on the first frames, and
   the merged score fell to 0.68. That's above the 0.6 minimum, but it would
   have passed a higher minimum too. The lidar had already stopped the robot
   at the wall, so the false wire only changed the turn. Raising the

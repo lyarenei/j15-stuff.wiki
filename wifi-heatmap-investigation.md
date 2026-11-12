@@ -60,7 +60,8 @@ all lines containing `pose`, numbers masked:
 | 22 | `WallFollowMotion::_checkTrappedInSmallArea - new robot pose(N,N,N)` |
 | 13 | `LocalPlannerWalker::Stop - slam pose(N, N, N), grid pose[N N]` |
 
-Only `BodyPose` is dense enough. Neighbouring lines show the units:
+Only `BodyPose` is dense enough. Neighbouring lines show the units (positions
+replaced with made-up ones):
 
 ```
 15:56:53.975 UpdatePose - BodyPose -1217, 2141, -111
