@@ -55,7 +55,7 @@ R="root@<robot-ip>"   # add -i <key> etc. as needed
 # Filesystem (binaries, libraries, configs). /oem and /userdata hold device secrets.
 ssh $R 'tar -cf - /etc /opt /usr /lib /bin /sbin 2>/dev/null' > dumps/rootfs.tar
 
-# Logs (RAM-backed, lost at reboot) + dmesg
+# Logs (RAM-backed, lost at reboot), dmesg and the persistlog store
 ./install.sh collect-logs <robot-ip>
 
 # Live device tree

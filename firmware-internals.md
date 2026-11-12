@@ -30,7 +30,7 @@ The robot software lives in `/usr/navi/`. Each `*_node` is a separate process.
 
 `/etc/init.d/S98_postboot.sh` runs `/oem/_root_postboot.sh` in the background
 if that file exists. `/oem` is writable, so this is where custom services
-start. `install.sh` adds a single marked line there.
+start. `install.sh` adds one marked line there per component.
 
 SSH (`S97dropbear.sh`) starts before the hook, so a broken hook can't lock
 you out.
@@ -170,7 +170,8 @@ anything.
 | `/tmp/valetudo.log` | Valetudo |
 
 `/userdata/logs` is a 30 MB tmpfs, so everything in it is lost at reboot.
-`./install.sh collect-logs <ip>` saves it all, plus `dmesg`, to a local `.tar`.
+`./install.sh collect-logs <ip>` saves `/userdata/logs/app`, `dmesg` and the
+`persistlog` store (`/userdata/persist-logs`, if present) to a local `.tar`.
 Each node keeps only 4–14 rotated files, which is less than a day for the
 chattier nodes. `persistlog` copies them to `/userdata` so they survive
 reboots. Rotation details and the design are in
@@ -204,7 +205,9 @@ Details, observed state sequences and the open mop investigation are in
 For a room selection, `manager_node` (`CMapHandler::SequenceRoomItem`)
 ignores the order of the request. Rooms with a stored per-room `cleanSeq`
 come first, the rest follow the firmware's proximity ranking. `planner_node`
-then cleans in the order it receives. Details and the planned patch are in
+then cleans in the order it receives. Two fixes exist: the patched
+Valetudo's `cleanSeq` write (verified) and the `roomorder` firmware patch
+(untested). Details are in
 [room-order-investigation](room-order-investigation).
 
 ## Corner and edge cleaning
