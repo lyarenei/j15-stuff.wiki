@@ -486,8 +486,10 @@ recovery self-healing.
 - Whether `wl` has the same start-sector limit, and whether rkbin's
   newer generic usbplug (v1.17, e.g. through `xrock`) or U-Boot's own
   rockusb (currently falls back to the BootROM) reaches the whole chip.
-- Raw `nanddump` of mtd6 and mtd7 from Linux, so the whole chip is backed
-  up at the raw level.
+- A checksum-verified raw backup of mtd6 and mtd7. Both were read in full
+  with `nanddump` from Linux for the [NAND health](#nand-health) check and
+  the dumps were kept, but only mtd0–mtd5 and the rootfs squashfs were
+  compared against checksums taken on the robot.
 - Confirm rkdeveloptool NAND support on RK356x with a stock loader.
 
 ## Method and binaries
