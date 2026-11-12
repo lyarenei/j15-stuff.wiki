@@ -115,8 +115,8 @@ Not listed: `0x10d`–`0x112`, `0x114`, `0x115`, `0x117`, `0x11a`, `0x120`,
 | anything else | all flags zero (`robot_type_[%d] is not defined`) |
 
 Which type number is which product isn't in the firmware; the number
-comes from the motor controller. `0x1d`/`0x1e` have the extending side
-brush that the Max Ultra is sold with.
+comes from the motor controller. `0x1d`, `0x1e` and `0x1f` set the flag for
+the extending side brush that the Max Ultra is sold with.
 
 `ManagerRuntime::GetSuctionType` (@0x7e0020) returns the same suction
 config type (4) for every type from `0x15` to `0x1e`, and all J15 product
