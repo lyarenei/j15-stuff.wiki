@@ -57,8 +57,8 @@ the robot. Patches 0025–0028 (room order) and 0029–0031 (tank levels) are ve
 
 | Patch | What it does | # |
 |---|---|---|
-| 0001 | Robot error codes from the firmware table (fixes 1-19..1-24, 1-81, 1-83; adds 1-25..30, 1-86, 1-95, 1-165, 1-168..172) | 23–30 |
-| 0002 | Dock error codes: 100 is dust collection (no longer an error), 103/104 dirty tank full/missing, fixed and added codes | 31–34 |
+| 0001 | Robot error codes from the firmware table (fixes 1-19..1-24, 1-81, 1-83; adds 1-25..30, 1-86, 1-95, 1-165, 1-168..172) | 23–30, except 1-43 in 29 |
+| 0002 | Dock error codes: 100 is dust collection (no longer an error), 103/104 dirty tank full/missing, fixed and added codes | 31–33 (34, the unreachable dustbag codes, is left as is) |
 | 0003 | Work status 3 is paused (resumable), not docked | 3 |
 | 0004 | Dock status byte only read while on the station | 4, 41 |
 | 0005 | Area and time split at 255; exact area from bytes 39–40 when it agrees | 16 |
