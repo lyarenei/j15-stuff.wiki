@@ -16,8 +16,10 @@ gently.
 
 - **Standby ("ERP") is already active.** 5 minutes after charging completes
   on the dock, the robot lowers the CPU clock, puts the motor controller and
-  the dock into low power and switches the LEDs off. Wi-Fi stays up. Any
-  key, app command or undocking wakes it.
+  the dock into low power and switches the button LEDs and the dock light
+  off (the Wi-Fi LED wasn't checked). Wi-Fi stays up. Undocking wakes it;
+  that is the only exit seen in the logs. Per the code, keys, task starts and
+  app control wake it too.
 - **Charge protect is a thermal interlock**, not a battery-care feature: it
   is switched on when the dock's temperature sensor reads 46 °C or more, and
   raises fault 161.
