@@ -3,8 +3,8 @@
 Research and design notes for the patched Valetudo build (a patch series on
 top of an upstream release tag). Build, install and patch-editing
 instructions are in the repo: see the
-[Valetudo guide](https://github.com/lyarenei/j15-stuff/blob/master/docs/valetudo.md) and
-[docs/valetudo-patches.md](https://github.com/lyarenei/j15-stuff/blob/master/docs/valetudo-patches.md). The patch files are in
+[Valetudo guide](https://github.com/lyarenei/j15-stuff/blob/master/docs/valetudo.md)
+(`docs/valetudo.md`). The patch files are in
 [`valetudo/patches/`](https://github.com/lyarenei/j15-stuff/blob/master/valetudo/patches).
 
 **Status:** the build with patches 0001–0031 runs on the robot: the API reports
