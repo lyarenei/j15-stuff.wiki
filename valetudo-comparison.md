@@ -66,7 +66,7 @@ the detailed report and its mismatch number.
 | 5 | Mop drying time (0x9B) | Modes 5 (2 h), 6 (3 h), 7 (cold); getter throws on anything else | Modes 0–7: 6 h, 3 h, 1 h, 100 min, 3 h, 2 h, 3 h, 6 h (methods 2,1,1,1,2,1,1,2; method 2 probably unheated) | A mode set by the app or the default makes the control error out; 1 h and 100 min can't be chosen | confirmed (table), method meaning likely | settings M1, features M4 |
 | 6 | Mop wash frequency / intensity quirks (0x59) | Edit only the "general" pair | The "custom" pair is used whenever the mode byte isn't 0. Every write also plays voice prompt `408.mp3` | Change may have no effect; unexpected voice prompt | confirmed (code), "custom" meaning likely | settings M2 |
 | 7 | Water grade (0x51) | 5 presets; re-sends the nearest preset whenever it sees another value | 31 levels (100–130) plus legacy 0–3 | Any finer level set in the app is overwritten on the next poll; 100 shows as unknown | confirmed | settings M4, status M8 |
-| 8 | Operation mode (0x58) | 0–3 | Also 5 ("AiClean", vacuum and mop) and 6 (single step, mop on); 4 rejected. Valetudo also updates the wrong field after a change | Modes 5/6 from the app show as no mode; UI lags until the next poll | confirmed (code), 5/6 meaning speculative | settings M3 |
+| 8 | Operation mode (0x58) | 0–3 | Also 5 ("AiClean", vacuum and mop) and 6 (customized clean, per-room settings; see [room-info](valetudo-comparison-room-info)); 4 rejected. Valetudo also updates the wrong field after a change | Modes 5/6 from the app show as no mode; UI lags until the next poll | confirmed (code), 6 meaning confirmed, 5 speculative | settings M3 |
 | 9 | Fan, water, operation mode in status | Treated as what the robot is doing now | The saved defaults (GlobalConfig) | Per-room or in-progress values don't show | confirmed | status M7 |
 | 10 | "Increased Carpet Avoidance" quirk (0x5E bit 3) | Stay further away from carpets | Stored as `carpet-setting-ai-aviod`: camera-detected carpets added to the avoidance map | Description probably wrong | likely | settings M6, features M7 |
 | 11 | Mop wash temperature (0xC5) | 0 cold, 1 hot, 2 warm | On some docks 1 is silently turned into 2 | "Hot" may read back as "warm" | likely | settings M7 |
@@ -131,7 +131,7 @@ The ones most relevant to cleaning:
 
 | Feature | How it's set |
 |---|---|
-| Per-room fan, water, route (and probably the room `cleanSeq` from [room-order-investigation](room-order-investigation)) | SETTING `0x2B` → `CCentralController::SetRoomInfo` (layout partly decoded) |
+| Per-room fan, water, route and the room `cleanSeq` (see [room-order-investigation](room-order-investigation)) | SETTING `0x2B` → `CCentralController::SetRoomInfo` (layout decoded, see [room-info](valetudo-comparison-room-info)) |
 | Criss-cross ("pound sign") pattern, zigzag to end | 0x9C `0x18`, `0x27` |
 | AI carpet avoidance, carpet evade, per-carpet strategy, global carpet strategy | 0x9C `0x22`, `0x07`/`0x23`; SETTING `0x32`, `0xD2` |
 | Curtain and threshold detection / map editing | 0x9C `0x3b`; SETTING `0x33`, `0x34` |
@@ -162,7 +162,6 @@ Don't expose casually: 0x9C `0x11` (SLAM version, reboots the LDS), `0x13`
   Valetudo. All checks here are against `manager_node`.
 - Whether an uncaught `std::out_of_range` (0x50 with a bad value) crashes
   `manager_node`.
-- The full `0x2B` per-room layout.
 
 ## Method
 

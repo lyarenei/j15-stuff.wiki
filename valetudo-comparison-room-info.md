@@ -5,7 +5,7 @@ Static analysis of `manager_node` (sha256 `049e9d56…50da`), using Ghidra (REA)
 ## 1. SETTING 0x02 0x2B: `handleIotMsg0x02_0x2B` (`0x80ef60`)
 
 ### Header (confirmed)
-- `[11]` is the format version. The handler accepts only `1` or `2`; Valetudo always sends `0x01` today.
+- `[11]` is the format version. The handler accepts only `1` or `2`; stock Valetudo always sends `0x01` (the patched build also sends `0x02` for ordered cleans, see [valetudo-patches-design](valetudo-patches-design)).
 - `[13]` is never read.
 - `[14]` is the room count N.
 - Count `N == 0` resets every room in the map (read through `GetRoomInfo`) to these defaults: cleanSeq 0, fan `GetDefaultFanSpeed()`, water 2, cleanCount 1, fluid 0, vmm 0, route 1 (`0x80f000…`, `local_45=0x102`). The reset happens whatever version byte is sent.
@@ -106,7 +106,7 @@ The encoders should be the inverses of the decoders, so the IoT values should ro
   - `UpdateFirstRoomFluidType` (`0x908a6c`) is the only place that checks the switch.
 - **Customized clean = sweep mode 6 (confirmed).**
   - `CCentralController::SetSweepMode` (`0x784540`): mode 6 → `SetCustomizedClean(1)`, `_handle_customized_clean_param(...,1)`, `SetStationFluidCleanMode(1)`. Any other mode → `SetCustomizedClean(0)` and `_ExitCustomizedClean`. It also persists through `SetAndSaveGlobalConfig`, and `_LoadSettings` restores it (`0x793bdc`).
-  - The SETTING that turns it on is **0x58 (operation mode) with value 6**. `settings-commands.md` already notes that 6 is accepted; its earlier description of 6 as "single step, mop on" is really "customized per-room".
+  - The SETTING that turns it on is **0x58 (operation mode) with value 6**. `settings-commands.md` notes that 6 is accepted.
   - Valetudo would show mode 6 as an unknown operation mode.
 
 ## 4. How per-room settings apply during a room clean (SETTING 0x03 → StartRoomClean → SequenceRoomItem `0x87d790`)
