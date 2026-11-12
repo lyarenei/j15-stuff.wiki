@@ -16,8 +16,9 @@ general Rockchip knowledge not checked on this unit.
 - **Permanent brick by a careful user is unlikely, as long as the
   bootloader is never touched and a few partitions are backed up first.**
   The stock update chain recovers by itself from power loss while boot or
-  rootfs is written, and nothing in Linux can even reach the first-stage
-  loader.
+  rootfs is written, and nothing in Linux maps the first-stage loader
+  (the one exception, `updateEngine --partition` with the loader bit, is
+  covered under [Hazards](#hazards)).
 - What can't be undone without a backup is **data loss**, not a dead SoC:
   `vnvm` (MAC, cloud license, product keys) and the `oem` UBI volume
   (sensor calibration, identity copies).
@@ -29,9 +30,11 @@ general Rockchip knowledge not checked on this unit.
   U-Boot FIT is unsigned, and there's no AVB on boot/recovery. Stock or
   modified images of any stage boot.
 - **MaskROM is reachable from Linux and works over the micro-USB port**,
-  and the loader reads the NAND at plain flash offsets. So a full raw NAND
-  image can be taken and written back over USB, which makes almost any
-  software brick recoverable, as long as you can still get into MaskROM
+  and the loader reads the NAND at plain flash offsets. The brick-critical
+  region (IDBlock, U-Boot) can be read over USB and should be restorable
+  that way. Writing over USB has not been tried, and with this loader a USB
+  read doesn't reach past about 32–64 MiB, so rootfs and userdata backups
+  have to be taken from Linux. You need to be able to get into MaskROM
   (from Linux, or by the BootROM itself when the IDBlock is broken).
 
 | Change | Worst case | Recovery |
@@ -40,7 +43,7 @@ general Rockchip knowledge not checked on this unit.
 | boot (kernel + DTB) | kernel doesn't boot | U-Boot still alive → recovery via BCB, UART, or `rockusb` |
 | recovery partition | none while unused | rewritten by the next update |
 | `uboot` partition | no U-Boot, IDBlock still valid → BootROM doesn't fall back to MaskROM | MaskROM needs a short or the ADC download key (location unknown) |
-| IDBlock (first 2 MiB) | no boot at all | BootROM falls back to MaskROM by itself → rewrite over USB; not writable from Linux anyway |
+| IDBlock (first 2 MiB) | no boot at all | BootROM falls back to MaskROM by itself → rewrite over USB (untried); Linux can't write it except through `updateEngine` with the loader bit, see [Hazards](#hazards) |
 | SPL key burn (signed FIT with `burn-key-hash`) | secure boot fused with your key, irreversible | none; never build signed images |
 | `vnvm`, `license`, `oem` | identity, license, calibration gone | only from a backup |
 | MCU / dock / BLE firmware | motors or dock dead | Linux re-flash if the MCU bootloader answers; otherwise SWD |
@@ -64,8 +67,9 @@ driver (not `rkflash`).
 | mtd6 | rootfs | `0x2b00000` | 128 MiB | UBI, one squashfs volume (`ubiblock0_0`) |
 | mtd7 | userdata | `0xab00000` | ~340 MiB | UBI: vol 0 `oem`, vol 1 `userdata` |
 
-- Because nothing maps `0x0–0x200000`, Linux can't read or write the
-  IDBlock, by accident or on purpose.
+- Because nothing maps `0x0–0x200000`, Linux can't read the IDBlock or
+  write it through MTD. The one exception is `updateEngine --partition`
+  with the loader bit (see [Hazards](#hazards)).
 - `/dev/mtd0` is **vnvm**, not the whole chip. Some vendor code assumes
   otherwise (see [Hazards](#hazards)).
 - `/oem` is not its own partition; it's a UBI volume inside mtd7.
@@ -128,12 +132,13 @@ cloud ─▶ iot_node ─(MD5, writes .sha256)─▶ /tmp/midea_ota_socket ─�
   shows nothing at all, not even an unknown device.
 - Valetudo roots this robot through adb on its **micro-USB port** (under a
   cover, no teardown; https://valetudo.cloud/pages/installation/midea/).
-  [I] That is the OTG port, which is also the port the RK3566 BootROM uses
-  for MaskROM, and U-Boot for `rockusb`. So USB recovery is physically
-  reachable without opening the board.
+  That is the OTG port, which is also the port the RK3566 BootROM uses
+  for MaskROM (tested below). So USB recovery is physically reachable
+  without opening the board.
 - The loader magic (`0x5242c301` through `/syscon/reboot-mode`, PMU GRF
-  `0xfdc20000` + `0x200`) should drop into U-Boot's rockusb mode while
-  Linux still works. Not useful if Linux is what's broken.
+  `0xfdc20000` + `0x200`) was expected to drop into U-Boot's rockusb mode while
+  Linux still works; see the items below for what it does. Not useful if
+  Linux is what's broken.
 - **`reboot loader` doesn't do that on this firmware.** Tested:
   the robot just rebooted into Linux. [C] Neither stock tool passes the
   argument to the kernel:
@@ -212,9 +217,9 @@ cloud ─▶ iot_node ─(MD5, writes .sha256)─▶ /tmp/midea_ota_socket ─�
   (`dmesg | grep "F1 signature OK" ... > /tmp/apversion`), with zero matches
   in any dmesg dump. Earlier docs overstated it as evidence of signature
   checks.
-- The `uboot` dump makes fused secure boot unlikely; see
-  [U-Boot](#uboot-mtd1). If it were fused, MaskROM recovery would need a
-  Midea-signed loader and a modified U-Boot wouldn't boot.
+- Secure boot isn't enforced: the `uboot` dump has an unsigned FIT (see
+  [U-Boot](#uboot-mtd1)) and the IDBlock read over USB is hash only,
+  unsigned.
 
 ## Flash dump analysis
 
@@ -239,8 +244,8 @@ matched. `/proc/mtd` matches the cmdline layout; `/dev/mtdblock0–7` and
   the template from Rockchip's build scripts, never actually signed. [C]
   [I] Rockchip's secure boot chain (BootROM → signed SPL → SPL checks the
   FIT signature) would reject this FIT, so SPL isn't enforcing signatures,
-  and Midea most likely never fused secure boot. The SPL itself (in the
-  IDBlock) can't be read from Linux to confirm.
+  and secure boot isn't enforced. The IDBlock, which can't be read from
+  Linux, was read over USB and is hash only, unsigned (see below).
 - U-Boot `2017.09-gefea4696-dirty`, built `May 17 2024 15:50:07 +0800`
   (Rockchip vendor tree). [C]
 - `bootdelay=0`, but strings include `Hit key to stop autoboot('CTRL+C')`
