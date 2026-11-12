@@ -98,9 +98,10 @@ exhibition mode` unless the exhibition switch is set (setting
 
 A daemon on the robot reads the four input devices (or `/dev/lirc0`–`3`)
 and maps scancodes to actions through Valetudo's local REST API or the
-`audio_node` player. With NEC remotes no decoding is needed: the kernel
-already delivers `MSC_SCAN` events for every decoded frame, whether or not
-the keymap knows the code.
+`audio_node` player. With NEC remotes no decoding should be needed: rc-core
+is expected to deliver `MSC_SCAN` events for every decoded frame, whether or
+not the keymap knows the code. This is to be confirmed on the robot (see the
+checks below).
 
 To check on the robot first:
 
