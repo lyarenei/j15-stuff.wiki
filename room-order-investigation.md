@@ -65,7 +65,8 @@ const std::vector<CAreaCleanItem> &selected)`.
    - `cleanSeq != 0` → "seg" list
    - `cleanSeq == 0` → "nor" list
 
-   The check is `ldr w0, [x1, #0x70]; cbz w0, 0x87d9d4` at **`0x87d8e4`**.
+   The check is `ldr w0, [x1, #0x70]; cbz w0, 0x87d9d4` at **`0x87d8e4`**
+   (the `cbz` itself is at `0x87d8e8`).
 3. Sorts the "seg" list by `cleanSeq` (a bubble sort that swaps only when
    strictly greater, so equal values keep their order).
 4. Rebuilds the "nor" list in **ranking order**, using only the rooms that
