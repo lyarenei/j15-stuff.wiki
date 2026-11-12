@@ -81,7 +81,9 @@ store backend`, `console [pstore-1] enabled`, deflate compression). This RAM
 survives a warm reset, so after a reboot or watchdog reset `/sys/fs/pstore`
 should contain `console-ramoops-0` (the **previous boot's kernel log**) and
 `dmesg-ramoops-*` after a kernel oops or panic. It's lost on a cold power
-cut. The existing dumps don't show what was actually in `/sys/fs/pstore`.
+cut. The existing dumps don't show what was in `/sys/fs/pstore`, but after a
+reboot with `persistlog` installed it held `console-ramoops-0` (see the
+status above).
 
 ### Storage
 
@@ -135,8 +137,6 @@ Install and use: see the [persistlog guide](https://github.com/lyarenei/j15-stuf
   crash. BusyBox `init` usually follows TERM with KILL after about a second, so
   the final cycle may also be cut short. The snapshots are written to `.tmp`
   and renamed, so an interrupted cycle leaves the previous snapshot intact.
-- Which files actually appear in `/sys/fs/pstore` after a normal reboot
-  (expected: `console-ramoops-0`).
 
 ## Files examined
 
