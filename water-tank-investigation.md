@@ -174,7 +174,7 @@ The robot's clock is **UTC**; log times below are UTC.
 
 ### Event lines
 
-`data_node` logs every change of a dock field, not just the 5-minute
+`data_node` logs every change of a dock field, not just the 10-minute
 `group[0] print` dumps:
 
 - `_procStationWashData - <field>:<old>-><new>` (`water_pump_flow`,
