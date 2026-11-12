@@ -196,8 +196,9 @@ and watch wires and shoes.
 
 ## First clean with `obstaclegap`
 
-Mop job, area coverage, about 44 min (15:38–16:22), five planner logs
-(≈ 84 k lines). Patch installed while docked, before the job.
+Mop job, area coverage, 15:29–16:22: about 44 min of cleaning plus two
+trips back to the dock of about 4 min each. Five planner logs (≈ 84 k lines).
+Patch installed while docked, before the job.
 
 | Type | Object | Level | Lines | `dis` range (mm) | Threshold |
 |---|---|---|---|---|---|
@@ -207,9 +208,13 @@ Mop job, area coverage, about 44 min (15:38–16:22), five planner logs
 - The type-1 maximum is now 269, just under the patched 270 (before the patch:
   326–349). The planner reads the patched table, so the turn-away happens
   8 cm later.
-- Every type-1 trigger falls in the `CrossObsByAI` circling episodes (15:32,
-  16:16; `predictradius = 0.4`). That's where the values below 250 come from,
+- 285 of the 354 type-1 triggers fall in the two `CrossObsByAI` circling
+  episodes (15:32, 16:16; `predictradius = 0.4`), counting the rotation that
+  leads into each. That's where most values below 250 come from (182 lines),
   as on the second pass of the earlier clean.
+- The other 69 came during point-to-point navigation (`P2PNaviMotion`): 45
+  within one second at 15:49 (229–231 mm), the rest at 16:14 and 16:16
+  (262–269 mm).
 - The 113 wire triggers below 300 mm all come from one moment
   (16:17:50–16:17:52, 209–223 mm). The robot was on a zigzag line. The lidar
   virtual bumper (source 1, ≈ 219–234 mm) had stopped it, and it was turning
