@@ -215,7 +215,7 @@ override isn't worth doing.
 
 ### Why the mop corner routine often logs "cannot find special mop env"
 
-`01 cannot find special mop env` (241 times in the saved logs, against 57
+`01 cannot find special mop env` (240 times in the saved logs, against 57
 `01 A`/`01 B`) is **not** a miss rate for real corners.
 
 **When it runs.** `WFMotionFSM` enters `MoppingState` (log
