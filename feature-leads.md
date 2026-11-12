@@ -2,7 +2,10 @@
 
 Firmware features that Valetudo's Midea driver doesn't expose, found by
 static analysis of the dumped `/usr/navi` binaries and saved logs. None of
-these have been tried on the robot yet. Addresses are for the builds in
+these have been tried on the robot yet, except the `chassis.ui_led` config
+switch, which only dims the main button (see
+[ui-leds-investigation](ui-leds-investigation#test-chassisui_led-false)).
+Addresses are for the builds in
 [research-workflow](research-workflow#binaries-examined).
 
 MSmart frame offsets below are `CIotFrame::GetUINT8Value(n)` indices: the
@@ -253,8 +256,8 @@ job history that Valetudo doesn't have.
 ## Tunables in plain JSON
 
 These are read at node start, so a bind-mounted copy changes them without
-a binary patch (see [modifying-firmware](modifying-firmware)). None were
-tried.
+a binary patch (see [modifying-firmware](modifying-firmware)). Only
+`chassis.ui_led` was tried; the others were not.
 
 | File | Keys | Shipped values |
 |---|---|---|
@@ -262,7 +265,7 @@ tried.
 | | `chassis.suction.only_sweep` | 240, 450, 585, 900, 1500 |
 | | `chassis.side_brush`, `chassis.brush` | 4–20 and 11.9–20 per level |
 | | `chassis.water_bump_cycle_time` | slow 18, standard 12, fast 8 (with `work_time` 0.5) |
-| | `chassis.ui_led`, `chassis.led_display.*` | see [ui-leds-investigation](ui-leds-investigation) |
+| | `chassis.ui_led`, `chassis.led_display.*` | `ui_led` false only dims the main button; see [ui-leds-investigation](ui-leds-investigation) |
 | `manager.json` | `MopCleanSetting.MopClean.*`, `StationClean.*`, `FirstMopWetout.*` | per-step times of the mop wash and dock self-clean |
 | | `MopCleanSetting.MopHotDry.Temperature*Time` | drying time by ambient temperature: 12600 s below 10 °C down to 7200 s at 30–40 °C |
 | | `PetModeCleanParam.*` | `FanSpeed` 3, `WaterSpeed` 3, `MopWashStandFreq` 10 |
@@ -276,7 +279,8 @@ tried.
 Analysed on their own pages:
 
 - [ui-leds-investigation](ui-leds-investigation): the LED requests, the
-  state table, and ways to switch the LEDs off.
+  state table, the `chassis.ui_led` test (the switch alone doesn't turn the
+  LEDs off) and other ways to switch them off.
 - [ir-remote-investigation](ir-remote-investigation): the IR receivers are
   standard rc-core devices; the firmware's own remote handling is
   showroom-only.
