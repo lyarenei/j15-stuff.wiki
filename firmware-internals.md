@@ -177,6 +177,23 @@ chattier nodes. `persistlog` copies them to `/userdata` so they survive
 reboots. Rotation details and the design are in
 [persistent-logs](persistent-logs).
 
+### Log gaps and a full tmpfs
+
+- With the 30 MB tmpfs about 95% full, the `data`, `manager`, `planner` and
+  `iot` logs all had a gap of about 13 minutes, and the files were cut
+  mid-line at multiples of 4 KiB (**observed**). That the tmpfs was full is
+  an **inference**, not proven.
+- A mop job started during the gap skipped the pad wash and wetting at the
+  start. The cause is **unknown** (the logs for that time are lost); the same
+  start after freeing space washed normally.
+- Old rotated logs (`system/*.log_old`, `app/planner/*.log.gz`) can be deleted
+  to free space. `crash/coredump/` is a separate loop mount (see
+  [persistent-logs](persistent-logs)), so deleting coredumps frees nothing on
+  the tmpfs.
+- `No space left on device` in `data_node` logs from MOTORD
+  `WheelMotorDataCallBack` appears about every 20 s whatever the disk state. It
+  is a stray `%m` (errno string) in a format string, not evidence of ENOSPC.
+
 Log lines are glog format:
 `<I|W|E|F>MMDD HH:MM:SS.micro <tid>] [<TAG>] Class::Func - message` (no year).
 The planner also writes debug artefacts next to its logs (maps as
