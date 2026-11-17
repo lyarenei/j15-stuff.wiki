@@ -1,13 +1,13 @@
 # Investigation: dock water tank monitoring
 
-**Status:** open (estimator works; constants come from one measured job).
-Measured on a real mopping job. The estimator, `tankwatch` (see
+**Status:** open (estimator works; constants come from two measured jobs).
+Measured on real mopping jobs. The estimator, `tankwatch` (see
 [tankwatch](#tankwatch); usage in the [tankwatch guide](https://github.com/lyarenei/j15-stuff/blob/master/docs/tankwatch.md)),
 and the Valetudo build with patches 0029–0031 (sha256 `5e536900…4e28b4`) were
 verified on the robot: the daemon runs on busybox, Valetudo lists both tanks
 as consumables and puts the estimate in the dock tile metaData, a reset from
 Valetudo's API is applied within seconds, and the Dock panel and Consumables
-page show the levels. Not yet observed: counting during a later mopping job.
+page show the levels. Not yet observed: counting during a live mopping job on the robot.
 
 ## Goal
 
@@ -221,8 +221,8 @@ up, **≈ 0.9 L** in the dirty tank. Capacities: clean 4 L, dirty 3.4 L.
 
 Reading: if `water_pump_flow` is in mL/min, the integral is 1.16 L, and the
 remaining ≈ 0.34 L would be the robot refills (≈ 3 mL/s), which the flow
-meter doesn't see. One job can't separate the two terms; a second job with
-a different number of washes would. The single-factor fallback is
+meter doesn't see. One job can't separate the two terms; the second job
+([below](#second-measured-job-and-calibration)) is consistent with this split. The single-factor fallback is
 1.5 L / 69,730 = 0.0215 mL per unit·s. Dirty water: 0.9 L / 645 s
 ≈ 1.4 mL/s of dirty pump time, or ≈ 0.6 × the clean water used.
 
@@ -240,10 +240,69 @@ clean tank runs out first (after about 2.5 jobs like this one).
 4 toggle also appears at 15:25:06-15:25:32 UTC, just before the job
 started.
 
+## Second measured job and calibration
+
+Both jobs started with a full clean tank and an empty dirty tank; water was
+measured by hand afterwards (**observed**).
+
+| Job | Flow (unit·s) | Robot refill | Dirty pump | Clean used | Dirty collected |
+|---|---|---|---|---|---|
+| A | 69,730 | 110 s | 645 s | ≈ 1.5 L | ≈ 0.9 L |
+| B | 44,554 | 110 s | 425 s | ≈ 1.1 L | ≈ 0.82 L |
+
+- **Clean water (observed + fit).** The constants fitted on job A
+  (`FLOW_ML_PER_UNIT_S` = 1/60, `REFILL_ML_PER_S` = 3.1) predict job B at
+  1,083 mL against ≈ 1,100 mL measured, within 2%, so they were kept. Solving
+  the two jobs exactly gives 0.0159 and 3.56; the difference is inside the
+  measuring error.
+- **Dirty water (observed).** Pump time is a weak predictor: 1.40 mL/s on
+  job A, 1.93 mL/s on job B. The dock returned about 60% of the clean water as
+  dirty water on job A and about 75% on job B. A single mL/s constant cannot fit
+  both: the least-squares value is 1.56 mL/s, with errors of +12% (job A) and
+  -19% (job B). The default 1.9 is the higher value on purpose, so that the
+  estimate errs towards warning early.
+- **Unknown.** Why the dirty share differs between the jobs (pad wetness,
+  evaporation, water left in the robot and the wash tray are candidates, none
+  tested), and whether two jobs are enough to fix the flow and refill terms
+  separately.
+
+## Mop job dock sequence
+
+As seen in the `data_node` log (**observed**):
+
+- At job start: `_sendWashModuleCmd` `cmd=7`, then supply `mode=1`, `cmd=3`
+  `switch=1`, `cmd=21` `switch=1`, and dirty pump `mode=2`. The sequence ends
+  with `Send dry mop task ... dry mode=0, overtime=1`, and `arrive_status:1->0`
+  follows about 4 minutes after arrival at the dock.
+- A two-room mop job returned to the dock twice for a mid-job pad wash, about
+  3.5 minutes docked each time. At the end it sent `dry mop task, dry mode=1,
+  overtime=6300` (drying).
+
+## tankwatch torn-line bug
+
+`tankwatch.sh` follows both logs with one `tail -q -F data.INFO
+manager.INFO`. When tail switches between the files its output can be cut
+mid-line, which **was observed** to produce torn lines. A torn line could
+start with a log prefix but carry a garbage timestamp. The old midnight
+rollover check (`t < last_t - 43200` adds a day) then added 86,400 s, and the
+next real dock event integrated flow and pump time over a fake day: the
+recording gave 372 L clean and 121 L dirty.
+
+Fix in `robot/tankwatch.awk`:
+
+1. Only lines whose first field matches `[IWEF]dddd` and whose second field
+   matches `hh:mm:ss.frac` are parsed.
+2. Rollover is detected against the previous valid line's time, not the last
+   dock event.
+3. An interval longer than 900 s between dock events contributes nothing.
+
+Replaying the same recording: before the fix 371,884 mL clean and 121,121 mL
+dirty, after it 356 mL and 161 mL. The robot's busybox awk gives the same result on that recording.
+
 ## tankwatch
 
 [`robot/tankwatch.sh`](https://github.com/lyarenei/j15-stuff/blob/master/robot/tankwatch.sh) follows the `data` log (`data.INFO`) and the `manager`
-log with `tail -n 0 -F` and feeds the lines to [`robot/tankwatch.awk`](https://github.com/lyarenei/j15-stuff/blob/master/robot/tankwatch.awk), which
+log with `tail -q -n 0 -F` (both files in one `tail`) and feeds the lines to [`robot/tankwatch.awk`](https://github.com/lyarenei/j15-stuff/blob/master/robot/tankwatch.awk), which
 keeps two running totals and writes them to `/userdata/tankwatch/state.json`
 (integers only, written atomically; `version`, `updated`, and per tank
 `used_ml`, `capacity_ml`, `remaining_pct`, `low`, `reset`). The dirty
@@ -276,21 +335,21 @@ dirty_used_ml += dirty_pump_seconds * DIRTY_ML_PER_PUMP_S
 - A `regiser success` line means `data_node` restarted: running pumps and
   the flow are treated as stopped.
 
-Constants (`/userdata/tankwatch.conf`, kept across reinstalls), all from
-the single measured job (a second job is needed to separate the flow-meter unit from the robot refill usage):
+Constants (`/userdata/tankwatch.conf`, kept across reinstalls), from the
+two measured jobs (see [Second measured job](#second-measured-job-and-calibration)):
 
 | Constant | Value | Source |
 |---|---|---|
 | `CLEAN_CAPACITY_ML` / `DIRTY_CAPACITY_ML` | 4000 / 3400 | tank sizes |
 | `FLOW_ML_PER_UNIT_S` | 0.016667 | `water_pump_flow` read as mL/min: 69,730 unit·s gives 1,162 mL |
-| `REFILL_ML_PER_S` | 3.1 | the remaining ≈ 340 mL of the measured 1.5 L over 110 s of refill; **a fit to one job**, not measured separately |
-| `DIRTY_ML_PER_PUMP_S` | 1.4 | 0.9 L over 645 s of dirty pump |
+| `REFILL_ML_PER_S` | 3.1 | the remaining ≈ 340 mL of the measured 1.5 L over 110 s of refill; fitted on job A, confirmed on job B; not measured separately |
+| `DIRTY_ML_PER_PUMP_S` | 1.9 | the higher of the two measured values (1.40 and 1.93 mL/s), so that the "full" warning comes early |
 | `LOW_PCT` | 20 | `low` is true when `remaining_pct` is below it |
 
 Replaying the job log (`tools/tankwatch-replay.sh` on the saved `data` log)
 gives clean ≈ 1,503 mL and dirty ≈ 903 mL, which is what the constants were
-fitted to, so it only checks the parser. The refill and flow terms still
-need a second job to be separated (see Open questions).
+fitted to, so it only checks the parser. Job B was then used as a check (see
+[Second measured job](#second-measured-job-and-calibration)).
 
 ### Resets and calibration
 
@@ -348,11 +407,12 @@ need a second job to be separated (see Open questions).
 
 ## Open questions
 
-- The unit of `water_pump_flow` (mL/min fits the one measured job), and how much
-  clean water a robot refill uses. The constants (`FLOW_ML_PER_UNIT_S`,
-  `REFILL_ML_PER_S`) come from that single job; a second measured job with a
-  different number of washes is needed to separate the flow-meter unit from the
-  robot refill usage (and to check `DIRTY_ML_PER_PUMP_S`).
+- The unit of `water_pump_flow` (mL/min fits both measured jobs), and how much
+  clean water a robot refill uses. Two jobs cannot separate the two terms
+  better than the measuring error (see
+  [Second measured job](#second-measured-job-and-calibration)).
+- What determines the share of clean water that comes back as dirty water
+  (about 60% on job A, about 75% on job B); pump time alone does not predict it.
 - Whether the robot refill draws from the clean tank at all.
 - Whether the clean tank's absence is detected anywhere except during a
   wash (error 105 in `station_error_code`).
