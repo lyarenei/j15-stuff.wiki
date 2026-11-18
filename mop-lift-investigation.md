@@ -127,8 +127,10 @@ hardware failure.
 
 ## Captured occurrence: lift before returning to the dock
 
-Seen once: at the start of a return to the dock, one pad stayed down and the
-robot made a clicking noise. Logs were collected a few minutes later.
+Captured once: at the start of a return to the dock the robot made the
+clicking noise that goes with a failed lift. The robot was not being watched,
+so which pad stayed down was not seen. Logs were collected a few minutes
+later.
 Times below are seconds from the `MopRetractLockUp` command.
 
 ### The normal sequence
@@ -186,7 +188,7 @@ Both raises took 11.1 s and 11.4 s on the planner side.
 - **`left_mop_lift_up` / `right_mop_lift_up` look like real position
   feedback.** They ended at `left=0, right=1`, where a normal run ends at
   `1, 1`. Inferred: the pad on the firmware's left (robot's point of view)
-  stayed down. Not yet matched against which pad was seen down.
+  stayed down. Not confirmed by eye: only the noise was heard.
 - **The stretch arm is involved.** The retract-in-place signal dropped right
   before the lift, the controller re-ran a retract cycle
   (`6 → 8 → 9 → 10 → 4`) while lifting, and state 13 appeared in that cycle.
