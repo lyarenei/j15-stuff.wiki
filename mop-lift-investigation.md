@@ -1,6 +1,9 @@
 # Investigation: right mop pad doesn't lift
 
-**Status:** open. Needs a captured occurrence (logs from the moment it happens).
+**Status:** open. One occurrence captured (see
+[Captured occurrence](#captured-occurrence-lift-before-returning-to-the-dock)):
+the controller's lift action timed out and the planner was still told the
+raise had finished. Cause of the mechanical failure not known yet.
 
 ## Symptom
 
@@ -96,6 +99,8 @@ state 13**, which the table doesn't contain. The planner then logs
 - It happened 11 times in about five weeks of saved logs, out of about
   51 retractions, always during the 4 → 0 transition.
 - In every logged case the arm then carried on normally (`0 → 11 → 12 → 6`).
+- It also appeared in the one captured lift failure (below), inside an extra
+  retract cycle that ran during the lift.
 - Most likely a state from a newer controller firmware that the planner
   doesn't know about. **Probably unrelated** to the lift problem, but worth
   checking whether it coincides with a failure.
@@ -120,8 +125,82 @@ It's the wall-follow logic falling back when it can't use the edge-mopping
 mode (`WFMopping::_enterStart - 01 cannot find special mop env`), not a
 hardware failure.
 
+## Captured occurrence: lift before returning to the dock
+
+Seen once: at the start of a return to the dock, one pad stayed down and the
+robot made a clicking noise. Logs were collected a few minutes later.
+Times below are seconds from the `MopRetractLockUp` command.
+
+### The normal sequence
+
+The lift before docking is one `data_node` action, `MopRetractLockUp`
+(`_sendMopRetractUpCmd`), run by the `mop_retract_lock_action` state machine:
+
+| t (s) | Normal run |
+|---|---|
+| 0.0 | `MopRetractLockUp` received, `Transit RightMopRetractLockAndUp State` |
+| 0.3 | `right mop retract in place:0->1`, `mop_inout_status=1` (stays 1) |
+| 0.3–2.8 | stretch state `4 → 11 → 12 → 6` |
+| 2.8 | `RightMopRetractLockAndUp State Transit MopUp` |
+| 4.2 | `right_mop_lift_up=1` |
+| 5.8 | `MopUp State Transit Stop`, `publish manager action result` (always 3.0 s after entering `MopUp`) |
+| 6.2 | `left_mop_lift_up=1,right_mop_lift_up=1`, no further changes |
+
+12 of the 13 `MopUp` runs in the saved logs look like this. Across 30 logged
+raises, the planner saw `turnPlate status change 1 -> 4` (or `1 -> 3`) within
+0.1–3.1 s.
+
+### The failed run
+
+| t (s) | Failed run |
+|---|---|
+| 0.0 | `MopRetractLockUp` received |
+| 1.3 | `right mop retract in place:0->1` |
+| 2.3 | `right mop retract in place:1->0`, `mop_inout_status=0`: the arm lost its retracted position before the lift started |
+| 2.8 | `Transit MopUp` anyway; stretch state `12 → 6` |
+| 3.0 | planner: `set motor action UP`, both `turnPlate status change 0 -> 1` |
+| 4.6 | stretch state `6 → 8`: the controller starts another retract cycle during the lift |
+| 4.9–14.3 | `left_mop_lift_up` and `right_mop_lift_up` toggle about every 200 ms (52 changes; in a normal run each changes once) |
+| 6.0 | planner: `is_mop_retract_up_action_finish:1` (3 s after its own command, although nothing had finished) |
+| 8.8 | `MopUp State Timeout Transit Stop`, `mop up action timeout` (6.0 s after entering `MopUp`) |
+| 9.7–11.2 | stretch state `8 → 9 → 10 → 4`, then the `mop_stretch_state error=13` burst (about 90 lines), `4 → 0` |
+| 11.3 | `right mop retract in place:0->1` |
+| 12.2–13.7 | stretch state `0 → 11 → 12 → 6` |
+| 13.9 | planner: `left turnPlate status change 1 -> 4`, then `4 -> 0` |
+| 14.2 | planner: `right turnPlate status change 1 -> 4`, then `4 -> 0` |
+| 14.3 | last flag line: `left_mop_lift_up=0,right_mop_lift_up=1`; no change in the following minutes |
+
+Both raises took 11.1 s and 11.4 s on the planner side.
+
+### What it tells us
+
+- **The raise was commanded.** The planner did its part; no planner error
+  apart from the state-13 burst.
+- **`data_node` detects the failure** (`mop up action timeout`), but nothing
+  acts on it: no retry, no error to the planner or the app. This is the only
+  `MopUp` timeout in the saved logs. One `RightMopRetractLock Action Timeout`
+  (retract without lift) also exists; the arm reported in place half a second
+  before that timeout fired.
+- **The controller still reports "raise finished" (`4`) for both sides**, so
+  `left/right_mop_lift_state` can't be used to detect a pad left down.
+- **`left_mop_lift_up` / `right_mop_lift_up` look like real position
+  feedback.** They ended at `left=0, right=1`, where a normal run ends at
+  `1, 1`. Inferred: the pad on the firmware's left (robot's point of view)
+  stayed down. Not yet matched against which pad was seen down.
+- **The stretch arm is involved.** The retract-in-place signal dropped right
+  before the lift, the controller re-ran a retract cycle
+  (`6 → 8 → 9 → 10 → 4`) while lifting, and state 13 appeared in that cycle.
+  Inferred: the rapid toggling of both lift flags is the lift mechanism
+  cycling or slipping, which would match the clicking noise.
+- A watcher is possible in principle: `mop up action timeout`, or lift flags
+  not ending at `1, 1` after a `MopUp`, mark the failure. Whether re-sending
+  the lift command clears it is untested.
+
 ## Next steps
 
+0. **At the next occurrence**, also note which pad is down, as seen from
+   behind the robot looking forward, and whether the side arm is fully
+   tucked in.
 1. **Mechanical checks (cheap).** Remove the right pad and holder; look for
    hair around the spindle and dirt in the lift mechanism.
 2. **Swap test.** If the pads or holders fit either side, swap them. A
