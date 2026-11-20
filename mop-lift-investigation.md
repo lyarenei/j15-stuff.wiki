@@ -271,7 +271,8 @@ What this means:
 - **The `MopUp` state only runs for `MopRetractLockUp`** (13 runs in the saved
   logs). The other raises are sent by the planner directly.
 - **A retry patch is possible here.** `MopUp::react` could check bits 2 and 3
-  of the byte at `0x931e1a` when the controller reports "finished", clear the
+  of the byte at `0x931e1a` when the controller reports "finished" (but see
+  the manual test below: the bits are not a usable trigger), clear the
   sticky flags (`SetLeftMopUpFinishedState` `0x64fb90`,
   `SetRightMopUpFinishedState` `0x64fb10`) and call `MopUp::entry` again, once.
   The timeout branch has room for a few instructions; more needs a code cave.
@@ -314,17 +315,20 @@ sent without the planner. Verified on the robot unless marked otherwise.
   |---|---|
   | lower | flags `0,0` after 0.6 s; planner lift states on both sides `2 → 5 → 0` within 2.1 s |
   | raise | lift state `1`; flags `1,1` after 2.1 s, then `1,0` 0.4 s later |
-  | (none) | 17 s later the flags went `1,1`, then `1,0` again; cause unknown |
+  | (pads touched by hand) | flags went `1,1`, then `1,0` again |
   | raise again | flags `0,1` after 0.16 s and `0,0` after 0.36 s; `0,1 / 0,0` twice more 4.8–6.4 s after the request; then stable `0,0` |
 
 - **The controller reacts to a repeated raise.** The flags changed within
   0.2 s of the second request.
-- **The lift flags are not a plain "pad is up" latch** when the robot stands
-  idle: a single raise ended at `1,0` and the repeated one at `0,0`, where a
-  raise during a job ends at `1,1`. Inferred: the flags depend on the pad's
-  rotation position as well as its height. What they measure is open.
-- **Open:** the controller's lift states for the two raises (the planner log
-  was not flushed at the time), and where the pads physically ended up.
+- **The lift flags are not a "pad is up" signal.** Seen on the robot after
+  the repeated raise: both pads lifted, the right one sitting slightly lower
+  than the left, flags `0,0`. Touching the pads by hand changed the flags. A
+  raise during a job ends at `1,1`. What the flags measure is open; they
+  cannot be used as a retry trigger as they are.
+- **The right pad resting lower than the left** after a normal raise fits
+  the symptom this page started with.
+- **Open:** the controller's lift states for the two raises. Only
+  `left_mop_lift_state:1` reached the planner log.
 
 ## Next steps
 
