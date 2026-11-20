@@ -162,7 +162,7 @@ raises, the planner saw `turnPlate status change 1 -> 4` (or `1 -> 3`) within
 | 2.8 | `Transit MopUp` anyway; stretch state `12 → 6` |
 | 3.0 | planner: `set motor action UP`, both `turnPlate status change 0 -> 1` |
 | 4.6 | stretch state `6 → 8`: the controller starts another retract cycle during the lift |
-| 4.9–14.3 | `left_mop_lift_up` and `right_mop_lift_up` toggle about every 200 ms (52 changes; in a normal run each changes once) |
+| 4.9–14.3 | `left_mop_lift_up` and `right_mop_lift_up` toggle about every 200 ms (52 changes; in a normal run each changes once). From 6.1 s on the pattern is a steady 0.6 s cycle, `1,1 → 1,0 → 0,0`, about 11 times; in the last 1.5 s only the left flag still toggles |
 | 6.0 | planner: `is_mop_retract_up_action_finish:1` (3 s after its own command, although nothing had finished) |
 | 8.8 | `MopUp State Timeout Transit Stop`, `mop up action timeout` (6.0 s after entering `MopUp`) |
 | 9.7–11.2 | stretch state `8 → 9 → 10 → 4`, then the `mop_stretch_state error=13` burst (about 90 lines), `4 → 0` |
@@ -231,14 +231,54 @@ What this means:
   "state still 1 some seconds after UP: force-send UP again". It needs new
   code in a code cave, hooked into `SendMopCommandToMcu`, and a forced send to
   get past the same-direction guard at `this+0x68`. Not written, not tested.
-- **`data_node` knows more.** It has the `mop up action timeout` transition
-  and the real flags, so a retry there could trigger on the actual failure.
-  Relevant strings: `MopUp State Timeout Transit Stop`,
-  `mop lift state:left=%d,right=%d,time=%lld`, `MopUpStateCallBack`,
-  `SetMopLiftModuleRaise`. Not analysed yet.
+- **`data_node` has the `mop up action timeout` transition and logs the real
+  flags.** See the next section for what it does with them.
 - `MotionData::_checkMopStatus`, `WallFollowMotion::_set_mop_lift` and
   `P2PNaviMotion::_set_mop_lift` (the code that decides *when* to lift) are
   in `libmotion.so`, not in `planner_node`.
+
+## How `data_node` handles the lift
+
+Read from `data_node` (sha256 `18cdaf1f…f355c58e`) with Ghidra, to see
+whether its `MopUp` timeout could be turned into a retry. Static only. The
+binary has symbols.
+
+| Function | Address | What it does |
+|---|---|---|
+| `ActuatorsManagerMA::_mopRetractLockRunonce` | `0x7a2d50` | Builds a `RunOnceEvent` (boot time in ms at `+0`, right retract finished at `+8`, right up finished at `+9`, left up finished at `+10`) and passes it to the current state of the `mop_retract_lock_action` state machine (tinyfsm). |
+| `MopUp::entry` | `0x7ac310` | `SetLeftTurnplateSpeed(0, 0)`, then `MotorDevice::SetMopLiftModuleRaise(true)`. The raise is sent once. |
+| `MopUp::react(RunOnceEvent)` | `0x7acdb0` | Stores the first event time at `this+8`. Both "up finished" flags set: restore the mop speed, log `MopUp State Transit Stop`, go to `Stop`. Otherwise, once more than 6000 ms (`0x1771`) have passed: set `this+0x12`, log `MopUp State Timeout Transit Stop`, go to `Stop`. |
+| `MopUp::exit` | `0x7abd40` | Publishes `mop_retract_up_action_state` 1 (done) or 2 (timeout, from `this+0x12`). |
+| `ChassisDevice::MopUpStateCallBack` | `0x64e650` | Sets the "up finished" flags (`ChassisDevice+0x623` left, `+0x624` right) when the controller's lift state for that side is 3 or 4. The flags are sticky here. |
+| `MotorDevice::SetMopLiftModuleRaise` | `0x6ad450` | Writes a `MotorSetValue` of type 5 with the bool as value. |
+| `ProtocolV3::_procDataRelatedElectronicTask` | `0x6ff870` | Parses the chassis IO frame. Byte `0x14`: bit 0 `cam_inout_status`, bit 1 `mop_inout_status`, bit 2 `left_mop_lift_up`, bit 3 `right_mop_lift_up`. Only bit 1 is stored and published (`MopRetractInPlace`). Bits 2 and 3 go to the log line and nowhere else. The last raw byte is kept in the global at `0x931e1a`. |
+
+What this means:
+
+- **`data_node` does not verify a raise either.** Its "up finished" is the
+  controller's lift state 3 or 4, the same signal the planner uses. The lift
+  flags are read from the frame only to be logged.
+- **The timeout has no consequence.** It publishes action state 2 and writes
+  the log line. Nothing is re-sent and the state machine goes to `Stop` as
+  after a good lift.
+- **The raise loop is in the motor controller.** In the failed run the lift
+  flags cycled with a 0.6 s period for about 7 s after the single raise
+  command, then both sides reported state 4. Inferred: the controller keeps
+  driving the lift until the flags say "up" or its own time limit (about 11 s)
+  runs out, and reports 4 in both cases. The clicking would be those repeated
+  attempts. The controller firmware is not in the dumps (only the
+  `midea_mcu_usb_ota` updater), so this cannot be checked statically.
+- **The `MopUp` state only runs for `MopRetractLockUp`** (13 runs in the saved
+  logs). The other raises are sent by the planner directly.
+- **A retry patch is possible here.** `MopUp::react` could check bits 2 and 3
+  of the byte at `0x931e1a` when the controller reports "finished", clear the
+  sticky flags (`SetLeftMopUpFinishedState` `0x64fb90`,
+  `SetRightMopUpFinishedState` `0x64fb10`) and call `MopUp::entry` again, once.
+  The timeout branch has room for a few instructions; more needs a code cave.
+  Not written, not tested.
+- **Open, and decisive:** whether the controller acts on a second raise
+  command while it reports state 4, and whether another attempt gets the pad
+  up after about 11 failed cycles. Neither can be answered from the binaries.
 
 ## Next steps
 
