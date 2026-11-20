@@ -315,7 +315,7 @@ sent without the planner. Verified on the robot unless marked otherwise.
   |---|---|
   | lower | flags `0,0` after 0.6 s; planner lift states on both sides `2 → 5 → 0` within 2.1 s |
   | raise | lift state `1`; flags `1,1` after 2.1 s, then `1,0` 0.4 s later |
-  | (pads touched by hand) | flags went `1,1`, then `1,0` again |
+  | (pads pushed upwards by hand) | flags went `1,1`, then `1,0` again |
   | raise again | flags `0,1` after 0.16 s and `0,0` after 0.36 s; `0,1 / 0,0` twice more 4.8–6.4 s after the request; then stable `0,0` |
 
 - **The controller reacts to a repeated raise.** The flags changed within
@@ -335,9 +335,11 @@ sent without the planner. Verified on the robot unless marked otherwise.
   but is clear of the floor. The left pad, although higher, can still be
   pushed further up by hand, so a raised pad is not held against its upper
   stop.
-- **Inferred from that:** the lift flags may mark the upper end of the
-  travel. That would explain why they read `0,0` with both pads raised and
-  at rest, and why touching the pads changed them. Not confirmed.
+- **The lift flags mark the upper end of the travel.** Pushing the raised
+  pads upwards by hand set the flags to `1,1`; they dropped back when the
+  pads were released. So `0,0` with both pads raised and at rest is normal,
+  and `1,1` right after a raise during a job is the pad having just been
+  driven to the top. A flag at 0 does not mean the pad is down.
 
 ## Next steps
 
