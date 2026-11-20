@@ -198,6 +198,48 @@ Both raises took 11.1 s and 11.4 s on the planner side.
   not ending at `1, 1` after a `MopUp`, mark the failure. Whether re-sending
   the lift command clears it is untested.
 
+## How the planner decides a raise is finished
+
+Read from `planner_node` (sha256 `8a378562…c47669`) with Ghidra, to see
+whether the planner could detect and retry a failed lift. Static only.
+
+| Function | Address | What it does |
+|---|---|---|
+| `MopCommand::SendMopCommandToMcu` | `0x77e150` | Called with every MCU status. Debounces the requested `MotorAction`, sends it through `_sendMopCommand`, then always calls `ProcMopStatus`. |
+| `MopCommand::_sendMopCommand` | `0x77de80` | Calls `HandleMopUpDown`; a forced send first sets `this+0x68` to `-1`. |
+| `MopCommand::HandleMopUpDown` | `0x77dcd0` | Acts only on actions 4 (UP) and 5 (DOWN), and only when `(action == 4) != this+0x68`, so the same direction is not sent twice. UP calls `SetTurnPlateRaise(true)`. |
+| `MopCommand::ProcMopStatus` | `0x77d9a0` | Logs the `turnPlate status change` lines and stores the per-side states at `this+0x80` / `+0x84`, stretch state at `+0x88`. |
+| `MopCommand::SetMopLiftUpInplace(state, state)` | `0x77d8f0` | A side counts as raised once its state is 3 or 4 (`this+0xc8` left, `+0xc9` right). When both are set, `mopLiftUpInplace` becomes 1. |
+| `MopCommand::_isCombineActionFinished` | `0x77df60` | For combine action 1, waits for the status field at `PlannerMcuStatus+0x7c`. For combine action 6, sets `mopLiftUpInplace` to 1 once 3000 ms have passed since `this+0xa0`. |
+| `PlannerNode::_toPlannerMcuStatus` | `0x5b3d..` (xref at `0x5b41a8`) | Copies `MCUStatus+0x100/+0x104/+0x108/+0x10c/+0x110` to `PlannerMcuStatus+0x70/+0x74/+0x78/+0x7c/+0x80`: left lift state, right lift state, stretch state, and two more ints. |
+
+What this means:
+
+- **The planner never verifies a raise.** "Finished" is either the
+  controller's action state (3 or 4) or a fixed 3 s timer. There is no
+  timeout, no error path and no retry. This explains
+  `is_mop_retract_up_action_finish:1` exactly 3.0 s after the command in the
+  failed run.
+- **No real position feedback was found on the planner side.** The planner
+  gets the per-side action states (0–5) and the stretch state. The
+  `left_mop_lift_up` / `right_mop_lift_up` flags are logged by `data_node`
+  from its chassis IO; neither `planner_node` nor `libmotion.so` has a string
+  for them. Whether they sit in an unnamed `MCUStatus` field is not known.
+- **In the failed run the planner saw nothing wrong except timing:** both
+  sides stayed in state 1 for 11 s (normal 0.1–3.1 s), then reported 4.
+- **A planner-side retry is possible only as a timing rule**, for example
+  "state still 1 some seconds after UP: force-send UP again". It needs new
+  code in a code cave, hooked into `SendMopCommandToMcu`, and a forced send to
+  get past the same-direction guard at `this+0x68`. Not written, not tested.
+- **`data_node` knows more.** It has the `mop up action timeout` transition
+  and the real flags, so a retry there could trigger on the actual failure.
+  Relevant strings: `MopUp State Timeout Transit Stop`,
+  `mop lift state:left=%d,right=%d,time=%lld`, `MopUpStateCallBack`,
+  `SetMopLiftModuleRaise`. Not analysed yet.
+- `MotionData::_checkMopStatus`, `WallFollowMotion::_set_mop_lift` and
+  `P2PNaviMotion::_set_mop_lift` (the code that decides *when* to lift) are
+  in `libmotion.so`, not in `planner_node`.
+
 ## Next steps
 
 0. **At the next occurrence**, also note which pad is down, as seen from
