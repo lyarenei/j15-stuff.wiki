@@ -280,6 +280,36 @@ What this means:
   command while it reports state 4, and whether another attempt gets the pad
   up after about 11 failed cycles. Neither can be answered from the binaries.
 
+## Sending the raise by hand
+
+To test whether the controller acts on a second raise, the request can be
+sent without the planner. Verified on the robot unless marked otherwise.
+
+- **Topic:** `mcu-request-set-mop-lift-module-raise`, nanomsg REQ/REP on
+  `ipc:///tmp/<topic>`, served by `data_node`
+  (`MCUNanoStub::_mcuSetMopLiftModuleRaiseCallback`, `0x78e590`).
+- **Request:** 8 bytes. Byte 0 is raise (1) or lower (0), bytes 4–7 are the
+  caller's service id (little-endian int). **Reply:** 4-byte int, 0 or -1.
+- **Control id check:** `DataCore::SetMopLiftModuleRaise(ServiceId, bool)`
+  (`0x5f7b20`) accepts the request when no control id is set
+  (`DataCore+0x318` is 0) or when it equals the caller's id. With the robot
+  idle on the dock the control id was 2: id 0 was refused
+  (`SetMopLiftModuleRaise-Control id is illegal:2`, reply `ff ff ff ff`),
+  id 2 was accepted (reply 0).
+- **What an accepted request does:** `data_node` logs
+  `_sendMotorSpeed-send motor cmd:motor=10,driver_type=5,fault_level=0,drive_val=<0|1>`.
+- **Sender:** `mass_request_create(topic, "ipc")`,
+  `mass_request_set_timeout(req, ms)`,
+  `mass_request_sync(req, data, len, reply, &reply_len)` from
+  `libsample_plugin.so`, loaded with `dlopen` as `camstream` does. The robot
+  has no `nanocat`.
+- **Result on the dock: inconclusive.** Lower and raise were both accepted
+  and forwarded to the controller, but neither changed `left_mop_lift_up` /
+  `right_mop_lift_up` and nothing else was logged. Either the controller
+  ignores lift requests while docked, or the pads did not need to move. The
+  flags are only logged on change, so their value at that moment is unknown.
+- **Open:** repeat with the robot idle off the dock.
+
 ## Next steps
 
 0. **At the next occurrence**, also note which pad is down, as seen from
