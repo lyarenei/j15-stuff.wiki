@@ -330,6 +330,15 @@ sent without the planner. Verified on the robot unless marked otherwise.
 - **Open:** the controller's lift states for the two raises. Only
   `left_mop_lift_state:1` reached the planner log.
 
+- **Seen by hand with the pads raised:** the right spindle is clean and
+  turns as freely as the left one. The right pad rests lower than the left
+  but is clear of the floor. The left pad, although higher, can still be
+  pushed further up by hand, so a raised pad is not held against its upper
+  stop.
+- **Inferred from that:** the lift flags may mark the upper end of the
+  travel. That would explain why they read `0,0` with both pads raised and
+  at rest, and why touching the pads changed them. Not confirmed.
+
 ## Next steps
 
 0. **At the next occurrence**, also note which pad is down, as seen from
