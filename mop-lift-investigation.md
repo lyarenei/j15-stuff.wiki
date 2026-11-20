@@ -308,7 +308,23 @@ sent without the planner. Verified on the robot unless marked otherwise.
   `right_mop_lift_up` and nothing else was logged. Either the controller
   ignores lift requests while docked, or the pads did not need to move. The
   flags are only logged on change, so their value at that moment is unknown.
-- **Open:** repeat with the robot idle off the dock.
+- **Off the dock, robot idle:** the same requests work.
+
+  | Request | What followed |
+  |---|---|
+  | lower | flags `0,0` after 0.6 s; planner lift states on both sides `2 → 5 → 0` within 2.1 s |
+  | raise | lift state `1`; flags `1,1` after 2.1 s, then `1,0` 0.4 s later |
+  | (none) | 17 s later the flags went `1,1`, then `1,0` again; cause unknown |
+  | raise again | flags `0,1` after 0.16 s and `0,0` after 0.36 s; `0,1 / 0,0` twice more 4.8–6.4 s after the request; then stable `0,0` |
+
+- **The controller reacts to a repeated raise.** The flags changed within
+  0.2 s of the second request.
+- **The lift flags are not a plain "pad is up" latch** when the robot stands
+  idle: a single raise ended at `1,0` and the repeated one at `0,0`, where a
+  raise during a job ends at `1,1`. Inferred: the flags depend on the pad's
+  rotation position as well as its height. What they measure is open.
+- **Open:** the controller's lift states for the two raises (the planner log
+  was not flushed at the time), and where the pads physically ended up.
 
 ## Next steps
 
